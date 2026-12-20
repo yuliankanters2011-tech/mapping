@@ -59,33 +59,41 @@ en je werkt in elke computer met een moderne browser (Chrome, Edge, Firefox, Saf
 
 ---
 
-## 💻 Windows-exe: `Mapping.exe`
+## 💻 Windows-exe: `Mapping.exe` (hele app ingebouwd)
 
-In `release/` zit een kant-en-klare Windows-executable:
+`release/Mapping.exe` (~410 KB) is **volledig zelfstandig**: de héle applicatie
+(index.html, css, js, Leaflet, manifest) zit als payload íín het bestand.
 
-- **Dubbelklik `release/Mapping.exe`** – opent Mapping in een *eigen app-venster*
-  (Edge of Chrome in app-modus, dus geen browserbalk). Valt terug op je standaardbrowser
-  als Edge/Chrome ontbreekt.
-- Klein bestand (~77 KB), geen installatie, geen beheerdersrechts nodig,
-  draait rechtstreeks vanaf de USB-stick.
-- **Belangrijk:** laat `Mapping.exe` naast `index.html`, `css/`, `js/`, `vendor/`
-  en `offline/` staan – de app-bestanden blijven los op de stick (zo blijft
-  offline tegels bijwerken en projecten opslaan werken).
+- **Dubbelklik `Mapping.exe`** – klaar. Geen andere bestanden nodig, geen installatie,
+  geen beheerdersrechten. Je kunt het losse exe-bestand naar elke pc of stick kopieëren.
+- Bij de **eerste start** pakt de exe zichzelf uit naar
+  `%LOCALAPPDATA%\Mapping\app` (enkele honderden KB, direct gebeurd). Bij een
+  nieuwere versie wordt dat automatisch bijgewerkt; je eigen gegevens (projecten
+  in de browser-opslag) blijven bewaard.
+- Mapping opent in een *eigen app-venster* (Edge of Chrome in app-modus, dus geen
+  browserbalk); zonder Edge/Chrome opent je standaardbrowser.
+- Kaartbronnen (OpenStreetMap, PDOK, satelliet), zoeken en hoogte vragen **internet**;
+  tekenen, meten, GPS, import/export en projectopslaan werken ook offline.
+- **Offline tegels** horen bij de mapversie (draai daar `tools/download_tiles.py`);
+  de losse exe bevat de basis-app zonder gedownloade tegels.
 
 Herbuilden (eenmalig `pip install ziglang`, werkt op Linux/macOS/Windows):
 
 ```bash
-sh tools/build_win_exe.sh
+sh tools/build_win_exe.sh    # 1) compileren  2) app inpakken  3) verifiëren
 ```
 
-### Optioneel: volledig losstaande exe (ingebouwde browser, ~85 MB)
+Los te draaien: `python tools/pack_app.py --exe release/Mapping.exe` pakt de huidige
+app opnieuw in; `--verify` leest de payload terug en vergelijkt elk bestand met de bron.
 
-Wil je één *zelfstandig* exe-bestand mét ingebouwde Chromium-engine (geen browser
-nodig op de doelcomputer)? Dat bouwt met Electron op een computer mét internet:
+### Optioneel: exe mét ingebouwde browser (Electron, ~85 MB)
+
+Wil je een exe die *geen enkele* browser op de doelcomputer nodig heeft (eigen
+Chromium-engine ingebouwd)? Dat bouwt met Electron op een computer mét internet:
 
 ```bash
 npm install            # haalt Electron op
-npm run build:win      # → release/Mapping-Portable-1.0.0.exe
+npm run build:win      # → release/Mapping-Portable-1.1.0.exe
 ```
 
 ## 📴 Offline kaarten (één keer instellen, daarna overal zonder internet)
@@ -121,7 +129,7 @@ python tools/download_tiles.py --place "Dongen" --radius 15 --zooms 8-16 --dry-r
 ```
 Mapping/
 ├── index.html              ← open dit (of START.bat / start.sh / Mapping.exe)
-├── release/Mapping.exe     ← Windows-exe (dubbelklikken)
+├── release/Mapping.exe     ← Windows-exe mét de hele app erin (dubbelklikken)
 ├── START.bat               ← start op Windows (via browser)
 ├── start.sh                ← start op macOS/Linux
 ├── css/app.css             ← opmaak
@@ -133,7 +141,8 @@ Mapping/
 │   └── tiles/              ← gedownloade tegels (niet in git)
 ├── tools/
 │   ├── download_tiles.py   ← offline tegels maken
-│   ├── build_win_exe.sh    ← Mapping.exe opnieuw bouwen
+│   ├── build_win_exe.sh    ← Mapping.exe opnieuw bouwen (compile + pack + verify)
+│   ├── pack_app.py         ← steekt de hele app in de exe (payload)
 │   └── win32/launcher.c    ← broncode van de exe
 └── tests/                  ← automatische tests (node tests/unit.js && node tests/boot.js)
 ```
