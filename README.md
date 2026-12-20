@@ -7,6 +7,9 @@ en je werkt in elke computer met een moderne browser (Chrome, Edge, Firefox, Saf
 
 > Al je gegevens blijven op je eigen computer/stick. Er wordt niets geüpload.
 
+**Nieuw:** dit repo bevat ook **Projectie** – een projection-mapping-tool voor
+een projector (zie hieronder), eveneens als zelfstandige `Projectie.exe`.
+
 ---
 
 ## ✨ Functies
@@ -96,6 +99,37 @@ npm install            # haalt Electron op
 npm run build:win      # → release/Mapping-Portable-1.1.0.exe
 ```
 
+## 🎬 Projectie – projection mapping met een projector
+
+Naast de kaart-app zit er een **projection-mapping-tool** in dit repo: afbeeldingen
+en video's projecteren op een oppervlak (muur, object, podium) met perspectief-correctie.
+
+- **Oppervlakken met hoeken slepen** – sleep de vier hoeken tot de projectie precies
+  op je vlak past (corner-pin/keystone, met verstelbare mesh-fijnheid tot 24×24 voor
+  sterke vervormingen).
+- **Afbeeldingen én video's** per oppervlak, met loop, geluid, 90°-draaien en spiegelen.
+- **Twee vensters**: bewerken op je laptopscherm, het **output-venster** op je tweede
+  scherm/projector (`F` = volledig scherm, `Spacie` = beeld zwart, muispijl verdwijnt
+  vanzelf). De beeldverhouding blijft altijd intact.
+- Meerdere oppervlakken met zichtbaarheid, opacity en composiet (normaal/screen/
+  additief/vermenigvuldig) voor overlappende projecties.
+- Resolutie 720p t/m 4K én staand; achtergrond zwart/raster/schaakbord.
+- Projecten opslaan als `.projectie.json` (Ctrl+S), automatisch herstel in de browser,
+  slepen & loslaten van bestanden.
+- Sneltoetsen: `N` nieuw · `I` afbeelding · `V` video · `O` output · `Del` ·
+  `Ctrl+D` · `Ctrl+S` · `Tab` · pijltjes (hoek verplaatsen, `Shift` = ×10) ·
+  `Spacie` beeld zwart.
+
+```bash
+# Projectie.exe bouwen (Python3 + `pip install ziglang` + node):
+PYTHON=python3 sh tools/build_projectie.sh     # → release/Projectie.exe (~156 KB)
+```
+
+De exe werkt exact zoals `Mapping.exe`: de hele app zit ingebouwd, eerste start
+pakt uit naar `%LOCALAPPDATA%\Projectie`, daarna dubbelklikken en gaan.
+
+---
+
 ## 📴 Offline kaarten (één keer instellen, daarna overal zonder internet)
 
 De standaardkaarten hebben internet nodig. Met het meegeleverde script download je een
@@ -130,6 +164,8 @@ python tools/download_tiles.py --place "Dongen" --radius 15 --zooms 8-16 --dry-r
 Mapping/
 ├── index.html              ← open dit (of START.bat / start.sh / Mapping.exe)
 ├── release/Mapping.exe     ← Windows-exe mét de hele app erin (dubbelklikken)
+├── release/Projectie.exe   ← projection-mapping-exe (dubbelklikken)
+├── projection/             ← projection-mapping-app (index + output + js)
 ├── START.bat               ← start op Windows (via browser)
 ├── start.sh                ← start op macOS/Linux
 ├── css/app.css             ← opmaak
@@ -142,9 +178,10 @@ Mapping/
 ├── tools/
 │   ├── download_tiles.py   ← offline tegels maken
 │   ├── build_win_exe.sh    ← Mapping.exe opnieuw bouwen (compile + pack + verify)
-│   ├── pack_app.py         ← steekt de hele app in de exe (payload)
-│   └── win32/launcher.c    ← broncode van de exe
-└── tests/                  ← automatische tests (node tests/unit.js && node tests/boot.js)
+│   ├── build_projectie.sh  ← Projectie.exe opnieuw bouwen
+│   ├── pack_app.py         ← steekt de hele app in de exe (payload, --src voor Projectie)
+│   └── win32/              ← launcher.c + urlbuild.c (broncode van de exe's)
+└── tests/                  ← unit.js + boot.js (kaart), proj.js (warp), url_test.c (exe)
 ```
 
 ---
@@ -156,8 +193,9 @@ Mapping/
 - Werkt via `file://` (dubbelklik) én via een webserver; alle bestandsinvoer gaat via
   bestandskiezers/slepen-neerzetten, dus geen server nodig.
 - Import/export volgt GeoJSON, KML (OGC) en GPX 1.1.
-- Tests: `npm install && npm test` (unit-tests voor wiskunde/import + een volledige
-  boot-test van de app in jsdom).
+- Tests: `npm install && npm test` (unit-tests voor wiskunde/import, een volledige
+  boot-test van de kaart-app in jsdom, plus de projection-warp-wiskunde). De exe-builds
+  draaien vóór elke build ook hun eigen C-tests (`tests/url_test.c`).
 
 ## ⚠️ Kanten & aandacht
 
