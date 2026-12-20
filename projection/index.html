@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Projectie – projection mapping</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="edit">
+<header id="topbar">
+  <div class="brand"><span class="logo">◩</span> Projectie <span class="tag">projection mapping</span></div>
+  <div class="toolbar">
+    <button id="btnAdd" class="prim" title="Nieuw leeg oppervlak (N)">+ Oppervlak</button>
+    <button id="btnImage" title="Afbeelding kiezen en plaatsen (I)">🖼 Afbeelding</button>
+    <button id="btnVideo" title="Video kiezen en plaatsen (V)">🎬 Video</button>
+    <span class="sep"></span>
+    <button id="btnOutput" title="Open het output-venster voor de projector (O)">🖵 Output-venster</button>
+    <span class="sep"></span>
+    <label class="fld">Resolutie
+      <select id="selRes">
+        <option value="1920x1080">1920 × 1080</option>
+        <option value="1280x720">1280 × 720</option>
+        <option value="2560x1440">2560 × 1440</option>
+        <option value="3840x2160">3840 × 2160</option>
+        <option value="1080x1920">1080 × 1920 (staand)</option>
+      </select>
+    </label>
+    <label class="fld">Achtergrond
+      <select id="selBg">
+        <option value="black">Zwart</option>
+        <option value="grid">Raster</option>
+        <option value="checker">Schaakbord</option>
+      </select>
+    </label>
+    <span class="sep"></span>
+    <button id="btnSave" title="Project opslaan (Ctrl+S)">💾 Opslaan</button>
+    <button id="btnOpen" title="Project openen (Ctrl+O)">📂 Openen</button>
+  </div>
+</header>
+
+<main>
+  <aside id="listPane">
+    <div class="paneTitle">Oppervlakken <span id="listCount" class="muted"></span></div>
+    <ul id="surfaceList"></ul>
+    <div id="listHint" class="hint">Sleep een afbeelding of video in het venster, of kies er hierboven een.</div>
+  </aside>
+
+  <section id="stage">
+    <canvas id="preview"></canvas>
+    <div id="dropHint" class="dropHint" hidden>Sleep hier een afbeelding of video los</div>
+    <div id="firstRun" class="firstRun" hidden>
+      <h2>Welkom bij Projectie</h2>
+      <ol>
+        <li>Kies een <b>afbeelding</b> of <b>video</b> — of sleep er direct één in het venster.</li>
+        <li>Sleep de <b>hoeken</b> van het oppervlak tot ze exact op je projectievlak passen (een muur, object of podium).</li>
+        <li>Klik op <b>Output-venster</b>, plaats dat venster op je tweede scherm en druk daar op <b>F</b> voor volledig scherm.</li>
+      </ol>
+      <button id="firstRunOk" class="prim">Aan de slag</button>
+    </div>
+  </section>
+
+  <aside id="propsPane">
+    <div class="paneTitle">Eigenschappen</div>
+    <div id="propsEmpty" class="hint">Selecteer een oppervlak in de lijst of klik erop in het venster.</div>
+    <div id="props" hidden>
+      <div class="prow"><label for="pName">Naam</label><input id="pName" type="text" autocomplete="off"></div>
+
+      <div class="grp">Hoeken (output-pixels)</div>
+      <div class="corners" id="pCorners">
+        <div class="c"><span>linksboven</span><input id="pC0x" type="number" step="1"><input id="pC0y" type="number" step="1"></div>
+        <div class="c"><span>rechtsboven</span><input id="pC1x" type="number" step="1"><input id="pC1y" type="number" step="1"></div>
+        <div class="c"><span>rechtsonder</span><input id="pC2x" type="number" step="1"><input id="pC2y" type="number" step="1"></div>
+        <div class="c"><span>linksonder</span><input id="pC3x" type="number" step="1"><input id="pC3y" type="number" step="1"></div>
+      </div>
+
+      <div class="grp">Media</div>
+      <div id="pMediaNone" class="hint">Geen media – kies hierboven een afbeelding of video.</div>
+      <div id="pMediaBox" hidden>
+        <div id="pMediaName" class="mediaName"></div>
+        <div class="btnrow">
+          <button id="pPlay">▶ Afspelen</button>
+          <button id="pReplace">Vervangen</button>
+          <button id="pMediaDel">Loskoppelen</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="pLoop"> Herhalen (loop)</label>
+        <label class="chk"><input type="checkbox" id="pSound"> Geluid aan</label>
+        <div id="pVideoWarn" class="hint warn" hidden>Video opnieuw kiezen om hem weer te tonen.</div>
+      </div>
+
+      <div class="grp">Weergave</div>
+      <label class="chk"><input type="checkbox" id="pVisible"> Zichtbaar</label>
+      <div class="row"><label for="pOpacity">Opacity</label><input id="pOpacity" type="range" min="0" max="1" step="0.01"><span id="pOpacityVal" class="val"></span></div>
+      <label class="fld">Composiet
+        <select id="pComposite">
+          <option value="source-over">Normaal</option>
+          <option value="screen">Screen (overlappend licht)</option>
+          <option value="lighter">Additief</option>
+          <option value="multiply">Vermenigvuldig</option>
+        </select>
+      </label>
+
+      <div class="grp">Vorm</div>
+      <div class="row"><label for="pMesh">Mesh-fijnheid</label><input id="pMesh" type="range" min="2" max="24" step="1"><span id="pMeshVal" class="val"></span></div>
+      <div class="btnrow">
+        <button id="pRot" title="Inhoud 90° draaien">↻ 90°</button>
+        <button id="pFlipH" title="Horizontaal spiegelen">↔ Spiegel H</button>
+        <button id="pFlipV" title="Verticaal spiegelen">↕ Spiegel V</button>
+      </div>
+
+      <div class="grp">Volgorde &amp; acties</div>
+      <div class="btnrow">
+        <button id="pUp" title="Naar voren ( hoger in de stapel)">▲</button>
+        <button id="pDown" title="Naar achteren">▼</button>
+        <button id="pDup">Dupliceren</button>
+        <button id="pDel" class="danger">Verwijderen</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer id="status">
+  <span id="stPos">–</span>
+  <span id="stRes" class="muted"></span>
+  <span id="stCount" class="muted"></span>
+  <span id="stBlack" class="blackout" hidden>● BEELD ZWART</span>
+  <span class="grow"></span>
+  <span id="stSave" class="muted"></span>
+  <span class="muted keys">N nieuw · I afbeelding · V video · O output · Del verwijderen · Ctrl+D dupliceren · Ctrl+S opslaan · Spatie zwart</span>
+</footer>
+
+<input type="file" id="fileImage" accept="image/*" hidden>
+<input type="file" id="fileVideo" accept="video/*" hidden>
+<input type="file" id="fileProject" accept=".json,application/json" hidden>
+
+<script src="js/util.js"></script>
+<script src="js/warp.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/store.js"></script>
+<script src="js/media.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

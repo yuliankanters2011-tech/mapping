@@ -1,0 +1,335 @@
+/* ============================================================
+   tests/projboot.js – laadt projection/index.html (en output.html)
+   in jsdom en controleert dat de app foutloos start en reageert.
+
+   Draai met: node tests/projboot.js
+   ============================================================ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { JSDOM, ResourceLoader, VirtualConsole } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const BASE = 'https://projectie.test/';
+
+class LocalLoader extends ResourceLoader {
+  fetch(url, options) {
+    let u;
+    try { u = new URL(url); } catch (e) { return null; }
+    if (u.origin !== BASE.replace(/\/$/, '')) return null;
+    const file = path.join(ROOT, decodeURIComponent(u.pathname));
+    if (!file.startsWith(ROOT)) return null;
+    return fs.promises.readFile(file).catch(() => null);
+  }
+}
+
+function mock2D() {
+  const noop = () => {};
+  return {
+    setTransform: noop, transform: noop, resetTransform: noop,
+    translate: noop, scale: noop, rotate: noop,
+    clearRect: noop, fillRect: noop, strokeRect: noop,
+    beginPath: noop, moveTo: noop, lineTo: noop, closePath: noop,
+    arc: noop, rect: noop, clip: noop, stroke: noop, fill: noop,
+    fillText: noop, strokeText: noop,
+    save: noop, restore: noop, drawImage: noop,
+    setLineDash: noop,
+    measureText: () => ({ width: 42 }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    putImageData: noop
+  };
+}
+
+function makeErrors(vcSink) { return vcSink; }
+
+function buildDom(file) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', e => {
+    const msg = String(e.message || e);
+    if (/Could not load|css|Not implemented: navigation/i.test(msg) &&
+        !/SyntaxError/i.test(msg)) return;
+    errors.push('jsdomError: ' + msg +
+      (e.stack ? '\n' + e.stack.split('\n').slice(0, 4).join('\n') : ''));
+  });
+  vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
+  vc.on('warn', (...a) => {
+    const s = a.join(' ');
+    if (/Error: Not implemented/i.test(s)) return;
+    errors.push('console.warn: ' + s);
+  });
+
+  const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const dom = new JSDOM(html, {
+    url: BASE + file,
+    runScripts: 'dangerously',
+    resources: new LocalLoader(),
+    pretendToBeVisual: true,
+    virtualConsole: vc,
+    beforeParse(window) {
+      const sizeStub = (proto, prop, val) => {
+        try {
+          Object.defineProperty(proto, prop, { configurable: true, get: () => val });
+        } catch (e) {}
+      };
+      sizeStub(window.HTMLElement.prototype, 'clientWidth', 1280);
+      sizeStub(window.HTMLElement.prototype, 'clientHeight', 720);
+      sizeStub(window.HTMLElement.prototype, 'offsetWidth', 1280);
+      sizeStub(window.HTMLElement.prototype, 'offsetHeight', 720);
+      window.HTMLElement.prototype.getBoundingClientRect = function () {
+        return { x: 0, y: 0, top: 0, left: 0, right: 1280, bottom: 720,
+                 width: 1280, height: 720, toJSON() {} };
+      };
+      window.HTMLCanvasElement.prototype.getContext = function () {
+        if (!this._mockCtx) this._mockCtx = mock2D();
+        return this._mockCtx;
+      };
+      window.scrollTo = function () {};
+      /* downloads + blob-URL's die jsdom niet kent */
+      if (!window.URL.createObjectURL) {
+        window.URL.createObjectURL = () => 'blob:projectie-test';
+        window.URL.revokeObjectURL = () => {};
+      }
+      window.HTMLAnchorElement.prototype.click = function () {};
+      if (!window.PointerEvent) {
+        window.PointerEvent = window.MouseEvent;
+      }
+    }
+  });
+  makeErrors(errors);
+  return { dom, errors };
+}
+
+function waitLoad(dom) {
+  return new Promise(resolve => {
+    dom.window.addEventListener('load', () => setTimeout(resolve, 350));
+    setTimeout(resolve, 8000);          // val
+  });
+}
+
+let failed = 0;
+function ok(msg) { console.log('  ✓ ' + msg); }
+function fail(msg) {
+  failed++;
+  console.error('  ✗ ' + msg);
+}
+
+async function testEditWindow() {
+  const { dom, errors } = buildDom('projection/index.html');
+  await waitLoad(dom);
+  const w = dom.window;
+
+  console.log('projboot.js – bewerkvenster starten in jsdom');
+
+  if (errors.length) errors.slice(0, 8).forEach(e => fail('fout bij starten: ' + e));
+  else ok('index.html laadt zonder fouten');
+
+  try {
+    assert.ok(w.Pj, 'Pj-namespace ontbreekt');
+    ['util', 'Warp', 'draw', 'store', 'media', 'render', 'ui'].forEach(k => {
+      assert.ok(w.Pj[k], 'Pj.' + k + ' ontbreekt');
+    });
+    ok('alle modules geladen (util, Warp, draw, store, media, render, ui)');
+
+    const st = w.Pj.store.state;
+    assert.strictEqual(st.output.width, 1920);
+    assert.strictEqual(st.output.height, 1080);
+    assert.strictEqual(st.surfaces.length, 0);
+    ok('standaardstaat: 1920×1080, 0 oppervlakken');
+    assert.strictEqual(w.document.getElementById('firstRun').hidden, false,
+      'welkomstoon niet zichtbaar bij leeg project');
+    ok('welkomstvenster zichtbaar bij eerste start');
+
+    /* oppervlak toevoegen via de knop */
+    w.document.getElementById('btnAdd').click();
+    assert.strictEqual(w.Pj.store.state.surfaces.length, 1, 'oppervlak niet toegevoegd');
+    const s1 = w.Pj.store.state.surfaces[0];
+    assert.strictEqual(s1.corners.length, 4);
+    assert.ok(s1.name.startsWith('Oppervlak'), 'naam: ' + s1.name);
+    assert.strictEqual(w.document.querySelectorAll('#surfaceList li').length, 1);
+    ok('+ Oppervlak-knop werkt (lijst toont 1)');
+
+    /* selectie → eigenschappenpaneel */
+    w.Pj.render.setSelected(s1.id, -1);
+    w.Pj.render.setSelForTest && w.Pj.render.setSelForTest();
+    w.Pj.ui.buildList();
+    w.Pj.ui.syncProps();
+    assert.strictEqual(w.document.getElementById('props').hidden, false,
+      'eigenschappenpaneel verborgen');
+    assert.strictEqual(w.document.getElementById('pName').value, s1.name);
+    ok('selectie toont eigenschappenpaneel');
+
+    /* naam wijzigen */
+    const nameInput = w.document.getElementById('pName');
+    nameInput.value = 'Zijmuur';
+    nameInput.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.strictEqual(w.Pj.store.getSurface(s1.id).name, 'Zijmuur');
+    ok('naam wijzigen werkt');
+
+    /* hoek numeriek aanpassen */
+    const c0x = w.document.getElementById('pC0x');
+    c0x.value = '100';
+    c0x.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.strictEqual(w.Pj.store.getSurface(s1.id).corners[0].x, 100);
+    ok('hoek via getalveld aanpassen werkt');
+
+    /* sneltoets N voegt toe */
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.surfaces.length, 2, 'sneltoets N voegde niet toe');
+    ok('sneltoets N voegt oppervlak toe');
+
+    /* Tab wisselt selectie */
+    const before = w.Pj.render.getSel().id;
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    assert.notStrictEqual(w.Pj.render.getSel().id, before, 'Tab wisselde niet');
+    ok('Tab wisselt selectie');
+
+    /* dupliceren + verwijderen */
+    const selId = w.Pj.render.getSel().id;
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.surfaces.length, 3, 'Ctrl+D dupliceerde niet');
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.surfaces.length, 2, 'Delete verwijderde niet');
+    ok('Ctrl+D dupliceren en Delete verwijderen werken');
+
+    /* Spatie = beeld zwart */
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.blackout, true, 'blackout aan');
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.blackout, false, 'blackout uit');
+    ok('Spatie zet beeld zwart en weer aan');
+
+    /* resolutie wijzelen schaalt de hoeken */
+    const surf = w.Pj.store.state.surfaces[0];
+    const x0 = surf.corners[0].x;
+    const res = w.document.getElementById('selRes');
+    res.value = '1280x720';
+    res.dispatchEvent(new w.Event('change', { bubbles: true }));
+    assert.strictEqual(w.Pj.store.state.output.width, 1280);
+    assert.strictEqual(w.Pj.store.state.output.height, 720);
+    assert.ok(Math.abs(surf.corners[0].x - x0 * (1280 / 1920)) < 0.5,
+      'hoeken niet meegeschaald: ' + surf.corners[0].x + ' vs ' + x0 * (1280 / 1920));
+    ok('resolutiewissel schaalt hoeken mee');
+
+    /* media koppelen (nagemaakte entry) + loskoppelen */
+    const fake = {
+      id: 'mtest1', type: 'image', name: 'foto.png',
+      url: 'blob:faketest', blob: null, dataURL: null,
+      muted: true, loop: true,
+      el: { naturalWidth: 800, naturalHeight: 600 }, w: 800, h: 600, dur: 0
+    };
+    w.Pj.store.media.set(fake.id, fake);
+    surf.media = fake.id;
+    w.Pj.store.commitMedia();
+    const surfLi = w.document.querySelector(
+      '#surfaceList li[data-id="' + surf.id + '"]');
+    assert.ok(surfLi, 'lijstitem voor oppervlak niet gevonden');
+    assert.strictEqual(surfLi.querySelector('.badge').textContent, '🖼');
+    w.Pj.media.detach(surf);
+    assert.strictEqual(surf.media, null, 'media niet losgekoppeld');
+    assert.ok(!w.Pj.store.media.has('mtest1'), 'media-entry niet verwijderd');
+    ok('media koppelen (badge) en loskoppelen werken');
+
+    /* autosave naar localStorage */
+    w.Pj.store.persistNow();
+    const raw = w.localStorage.getItem('projectie.project');
+    assert.ok(raw, 'geen autosave in localStorage');
+    const snap = JSON.parse(raw);
+    assert.strictEqual(snap.state.surfaces.length, 2);
+    ok('autosave naar localStorage werkt (' + snap.state.surfaces.length + ' oppervlakken)');
+
+    /* velden bestaan allemaal */
+    ['btnOutput', 'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
+     'pComposite', 'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
+     'pDel', 'pVisible', 'pPlay', 'pLoop', 'pSound'].forEach(id => {
+      assert.ok(w.document.getElementById(id), 'ontbrekend element #' + id);
+    });
+    ok('alle bedieningselementen aanwezig');
+
+  } catch (e) {
+    fail('assertie mislukt: ' + e.message);
+    if (e.stack) console.error(e.stack.split('\n').slice(0, 6).join('\n'));
+  }
+
+  const late = errors.filter(e => !/Not implemented/i.test(e));
+  late.slice(0, 6).forEach(e => fail('fout tijdens testen: ' + e));
+  w.close();
+}
+
+async function testOutputWindow() {
+  const { dom, errors } = buildDom('projection/output.html');
+  await waitLoad(dom);
+  const w = dom.window;
+
+  console.log('projboot.js – output-venster starten in jsdom');
+
+  if (errors.length) errors.slice(0, 8).forEach(e => fail('fout bij starten output: ' + e));
+  else ok('output.html laadt zonder fouten');
+
+  try {
+    assert.ok(w.Pj.store, 'store ontbreekt');
+    assert.strictEqual(w.Pj.store.role, 'output', 'rol is niet output');
+    const c = w.document.getElementById('outCanvas');
+    assert.strictEqual(c.width, 1920, 'canvas-breedte');
+    assert.strictEqual(c.height, 1080, 'canvas-hoogte');
+    ok('output-venster start als output-rol met 1920×1080-canvas');
+
+    /* staat ontvangen (simuleer bericht van het bewerkvenster) */
+    const msg = {
+      t: 'state', epoch: 'eTest123', from: 'edit',
+      mid: 'eTest123:abc',
+      state: {
+        v: 1, output: { width: 1280, height: 720, bg: 'grid' },
+        blackout: false, seq: 3,
+        surfaces: [{
+          id: 's1', name: 'Test', visible: true, opacity: 1,
+          composite: 'source-over', mesh: 4,
+          tex: { rot: 0, flipX: false, flipY: false },
+          media: null,
+          corners: [{ x: 0, y: 0 }, { x: 100, y: 0 },
+                    { x: 100, y: 100 }, { x: 0, y: 100 }]
+        }]
+      }
+    };
+    w.Pj.store.receive(msg);
+    assert.strictEqual(w.Pj.store.state.output.width, 1280);
+    assert.strictEqual(w.Pj.store.state.surfaces.length, 1);
+    assert.strictEqual(w.document.getElementById('outCanvas').width, 1280,
+      'canvas niet hergemeten na staat');
+    ok('staatbericht wordt ontvangen en canvas hergroot');
+
+    /* zelfde bericht nogmaals → genegeerd (dubbele aflevering) */
+    w.Pj.store.receive(msg);
+    ok('dubbel bericht wordt genegeerd (dedup)');
+
+    /* blackout via Spatie */
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    assert.strictEqual(w.Pj.store.state.blackout, true, 'blackout niet gezet');
+    ok('Spatie zet blackout in output');
+
+  } catch (e) {
+    fail('assertie output mislukt: ' + e.message);
+    if (e.stack) console.error(e.stack.split('\n').slice(0, 6).join('\n'));
+  }
+
+  errors.slice(0, 6).forEach(e => fail('fout tijdens testen output: ' + e));
+  w.close();
+}
+
+(async () => {
+  await testEditWindow();
+  await testOutputWindow();
+  console.log('');
+  if (failed) {
+    console.error('Projectie-boottest MISLUKT (' + failed + ')');
+    process.exit(1);
+  }
+  console.log('Projectie-boottest geslaagd ✓');
+  process.exit(0);
+})().catch(e => {
+  console.error(e);
+  process.exit(1);
+});

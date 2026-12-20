@@ -24,6 +24,18 @@
 #define MAGIC_LEN 8
 #define IDX_MAX   (8u * 1024u * 1024u)   /* index max 8 MB */
 
+/* App-namen; standaard = Mapping. De Projectie-build geeft -D-varianten
+   mee (zie tools/build_projectie.sh), zodat één launcher volstaat. */
+#ifndef APP_NAME
+#define APP_NAME  L"Mapping"
+#endif
+#ifndef APP_TITLE
+#define APP_TITLE L"Mapping – Portable kaartsoftware"
+#endif
+#ifndef EXE_NAME
+#define EXE_NAME  L"Mapping.exe"
+#endif
+
 /* ---------------- kleine hulpjes ---------------- */
 
 static int fileExists(const wchar_t *p) {
@@ -97,8 +109,7 @@ static int launchAppWindow(const wchar_t *browser, const wchar_t *url) {
 }
 
 static void showError(const wchar_t *text) {
-    MessageBoxW(NULL, text, L"Mapping – Portable kaartsoftware",
-                MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, text, APP_TITLE, MB_OK | MB_ICONERROR);
 }
 
 /* ================= payload (zelf uitpakken) ================= */
@@ -346,12 +357,9 @@ static int findIndexHtml(wchar_t *out, size_t cap) {
 
     out[0] = 0;
     append(out, cap, dir);
-    append(out, cap, L"\\Mapping\\index.html");
-    if (fileExists(out)) return 1;
-
-    out[0] = 0;
-    append(out, cap, dir);
-    append(out, cap, L"\\mapping\\index.html");
+    append(out, cap, L"\\");
+    append(out, cap, APP_NAME);
+    append(out, cap, L"\\index.html");
     return fileExists(out);
 }
 
@@ -373,24 +381,27 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR pCmd, int nCmdShow) {
     if (readFooter(self, &ix)) {
         /* zelfstandige exe: de hele app zit erin */
         wchar_t root[MAX_PATH];
-        if (!getEnvPath(root, MAX_PATH, L"LOCALAPPDATA", L"Mapping")) {
+        if (!getEnvPath(root, MAX_PATH, L"LOCALAPPDATA", APP_NAME)) {
             wchar_t tmp[MAX_PATH];
             DWORD tn = GetTempPathW(MAX_PATH, tmp);
             if (tn == 0 || tn >= MAX_PATH) {
-                showError(L"Kan geen map voor Mapping vinden (LOCALAPPDATA ontbreekt).");
+                showError(L"Kan geen map voor " APP_NAME
+                          L" vinden (LOCALAPPDATA ontbreekt).");
                 if (ix.buf) HeapFree(GetProcessHeap(), 0, ix.buf);
                 return 1;
             }
             lstrcpyW(root, tmp);
             if (root[0] && root[lstrlenW(root) - 1] == L'\\')
                 root[lstrlenW(root) - 1] = 0;
-            append(root, MAX_PATH, L"\\Mapping");
+            append(root, MAX_PATH, L"\\");
+            append(root, MAX_PATH, APP_NAME);
         }
 
         if (!extractApp(self, root, &ix)) {
             showError(
-                L"Mapping kon niet worden voorbereid (uitpakken mislukt).\n"
-                L"Probeer het opnieuw en sluit eventuele andere Mapping-vensters.");
+                L"" APP_NAME L" kon niet worden voorbereid (uitpakken mislukt).\n"
+                L"Probeer het opnieuw en sluit eventuele andere " APP_NAME
+                L"-vensters.");
             if (ix.buf) HeapFree(GetProcessHeap(), 0, ix.buf);
             return 1;
         }
@@ -402,17 +413,18 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR pCmd, int nCmdShow) {
         if (!fileExists(index)) {
             showError(
                 L"index.html ontbreekt na het uitpakken.\n"
-                L"Verwijder de map %LOCALAPPDATA%\\Mapping en probeer opnieuw.");
+                L"Verwijder de map %LOCALAPPDATA%\\" APP_NAME
+                L" en probeer opnieuw.");
             return 1;
         }
     } else {
         /* losse launcher zonder payload: app naast de exe zoeken */
         if (!findIndexHtml(index, MAX_PATH)) {
             showError(
-                L"Kan de Mapping-app niet vinden.\n\n"
+                L"Kan de " APP_NAME L"-app niet vinden.\n\n"
                 L"Deze exe bevat geen ingesloten app en er is geen index.html "
-                "naast de exe.\nGebruik de meegeleverde release/Mapping.exe "
-                "of houd index.html naast dit bestand.");
+                "naast de exe.\nGebruik de meegeleverde release\\" EXE_NAME
+                " of houd index.html naast dit bestand.");
             return 1;
         }
     }
@@ -422,7 +434,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR pCmd, int nCmdShow) {
         /* uitzonderlijk: pad te lang of vreemd – dan maar ruw openen */
         if ((INT_PTR)ShellExecuteW(NULL, L"open", index, NULL, NULL,
                                    SW_SHOWNORMAL) <= 32) {
-            showError(L"Mapping kon niet worden geopend.");
+            showError(APP_NAME L" kon niet worden geopend.");
             return 1;
         }
         return 0;
@@ -453,7 +465,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR pCmd, int nCmdShow) {
 
     /* 3) standaardbrowser */
     if ((INT_PTR)ShellExecuteW(NULL, L"open", index, NULL, NULL, SW_SHOWNORMAL) <= 32) {
-        showError(L"Mapping kon niet worden geopend.\n"
+        showError(APP_NAME L" kon niet worden geopend.\n"
                   L"Open het bestand index.html handmatig in je browser.");
         return 1;
     }

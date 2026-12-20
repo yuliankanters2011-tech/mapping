@@ -14,6 +14,11 @@ Bestandsindeling na de PE-structuur:
     [ uint32  indexlengte ]
     [ 8 bytes magie "MAPAPP01" ]
 
+Met --src MAP wordt de inhoud van die map gepakt (paden relatief
+daaraan), bv. de Projectie-app:
+
+    python tools/pack_app.py --exe release/Projectie.exe --src projection
+
 Werken:
     python tools/pack_app.py --exe release/Mapping.exe          # inpakken
     python tools/pack_app.py --exe release/Mapping.exe --verify # controleren
@@ -49,8 +54,31 @@ def iter_dir(base_rel):
     return out
 
 
-def collect_files():
-    """Gesorteerde, deterministische lijst van te embedden bestanden."""
+def collect_files(src_dir=None):
+    """Gesorteerde, deterministische lijst van te embedden bestanden.
+
+    src_dir: map t.o.v. ROOT waarvan ALLES ingepakt wordt (paden in de
+    index zijn relatief daaraan). Zonder src_dir: de Mapping-app vanaf
+    de repo-root volgens de lijsten hieronder.
+    """
+    if src_dir:
+        base = os.path.join(ROOT, src_dir)
+        if not os.path.isdir(base):
+            sys.exit(f"Bronmap niet gevonden: {src_dir}")
+        files = []
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in {"__pycache__", ".git", "node_modules"})
+            for fn in sorted(filenames):
+                if fn.startswith(".") or fn.endswith((".pyc", ".swp", "~")):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, base).replace(os.sep, "/")
+                files.append(rel)
+        if not files:
+            sys.exit(f"Geen bestanden gevonden in: {src_dir}")
+        return files
     files = []
     for f in TOP_FILES:
         if not os.path.isfile(os.path.join(ROOT, f)):
@@ -149,7 +177,7 @@ def parse_index(idx):
     return version, pe_size, entries
 
 
-def pack(exe_path):
+def pack(exe_path, src_dir=None):
     with open(exe_path, "rb") as fh:
         data = bytearray(fh.read())
 
@@ -160,12 +188,12 @@ def pack(exe_path):
         data = data[:pe_size]
 
     version = read_version()
-    files = collect_files()
+    files = collect_files(src_dir)
 
     payload = bytearray()
     entries = []
     for rel in files:
-        with open(os.path.join(ROOT, rel), "rb") as fh:
+        with open(os.path.join(ROOT, src_dir or "", rel), "rb") as fh:
             blob = fh.read()
         off = len(data) + len(payload)
         entries.append((rel, off, len(blob)))
@@ -183,7 +211,7 @@ def pack(exe_path):
           f"({total_kb:.0f} KB totaal, versie {version})")
 
 
-def verify(exe_path):
+def verify(exe_path, src_dir=None):
     """Leest de exe zoals de launcher dat doet en vergelijkt elk bestand."""
     with open(exe_path, "rb") as fh:
         data = fh.read()
@@ -202,7 +230,7 @@ def verify(exe_path):
         if off < pe_size or off + size > payload_end:
             sys.exit(f"VERIFY FOUT: buiten payload-regio: {rel}")
         embedded = data[off:off + size]
-        src_path = os.path.join(ROOT, rel)
+        src_path = os.path.join(ROOT, src_dir or "", rel)
         if not os.path.isfile(src_path):
             sys.exit(f"VERIFY FOUT: bronbestand ontbreekt: {rel}")
         with open(src_path, "rb") as fh:
@@ -218,6 +246,9 @@ def verify(exe_path):
 def main():
     ap = argparse.ArgumentParser(description="Embed de Mapping-app in de exe")
     ap.add_argument("--exe", default=os.path.join(ROOT, "release", "Mapping.exe"))
+    ap.add_argument("--src", default=None,
+                    help="map met in te pakken app (t.o.v. repo-root), "
+                         "bv. projection")
     ap.add_argument("--verify", action="store_true",
                     help="alleen controleren of de payload klopt")
     args = ap.parse_args()
@@ -226,9 +257,9 @@ def main():
         sys.exit(f"Exe niet gevonden: {args.exe} (eerst compileren)")
 
     if args.verify:
-        verify(args.exe)
+        verify(args.exe, args.src)
     else:
-        pack(args.exe)
+        pack(args.exe, args.src)
 
 
 if __name__ == "__main__":
