@@ -59,6 +59,35 @@ en je werkt in elke computer met een moderne browser (Chrome, Edge, Firefox, Saf
 
 ---
 
+## 💻 Windows-exe: `Mapping.exe`
+
+In `release/` zit een kant-en-klare Windows-executable:
+
+- **Dubbelklik `release/Mapping.exe`** – opent Mapping in een *eigen app-venster*
+  (Edge of Chrome in app-modus, dus geen browserbalk). Valt terug op je standaardbrowser
+  als Edge/Chrome ontbreekt.
+- Klein bestand (~77 KB), geen installatie, geen beheerdersrechts nodig,
+  draait rechtstreeks vanaf de USB-stick.
+- **Belangrijk:** laat `Mapping.exe` naast `index.html`, `css/`, `js/`, `vendor/`
+  en `offline/` staan – de app-bestanden blijven los op de stick (zo blijft
+  offline tegels bijwerken en projecten opslaan werken).
+
+Herbuilden (eenmalig `pip install ziglang`, werkt op Linux/macOS/Windows):
+
+```bash
+sh tools/build_win_exe.sh
+```
+
+### Optioneel: volledig losstaande exe (ingebouwde browser, ~85 MB)
+
+Wil je één *zelfstandig* exe-bestand mét ingebouwde Chromium-engine (geen browser
+nodig op de doelcomputer)? Dat bouwt met Electron op een computer mét internet:
+
+```bash
+npm install            # haalt Electron op
+npm run build:win      # → release/Mapping-Portable-1.0.0.exe
+```
+
 ## 📴 Offline kaarten (één keer instellen, daarna overal zonder internet)
 
 De standaardkaarten hebben internet nodig. Met het meegeleverde script download je een
@@ -91,16 +120,21 @@ python tools/download_tiles.py --place "Dongen" --radius 15 --zooms 8-16 --dry-r
 
 ```
 Mapping/
-├── index.html              ← open dit (of START.bat / start.sh)
-├── START.bat               ← start op Windows
+├── index.html              ← open dit (of START.bat / start.sh / Mapping.exe)
+├── release/Mapping.exe     ← Windows-exe (dubbelklikken)
+├── START.bat               ← start op Windows (via browser)
 ├── start.sh                ← start op macOS/Linux
 ├── css/app.css             ← opmaak
 ├── js/                     ← de applicatie (losse modules, geen build nodig)
 ├── vendor/leaflet/         ← kaartbibliotheek (vendord, werkt offline)
+├── electron/               ← desktop-config (icoon, main.js, versie-info)
 ├── offline/
 │   ├── manifest.js         ← wordt geschreven door de tegel-downloader
 │   └── tiles/              ← gedownloade tegels (niet in git)
-├── tools/download_tiles.py ← offline tegels maken
+├── tools/
+│   ├── download_tiles.py   ← offline tegels maken
+│   ├── build_win_exe.sh    ← Mapping.exe opnieuw bouwen
+│   └── win32/launcher.c    ← broncode van de exe
 └── tests/                  ← automatische tests (node tests/unit.js && node tests/boot.js)
 ```
 
