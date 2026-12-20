@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapping – Portable kaartsoftware</title>
+<link rel="stylesheet" href="vendor/leaflet/dist/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🗺️</text></svg>">
+</head>
+<body>
+
+<!-- ======================= TOPBAR ======================= -->
+<header id="topbar">
+  <div class="brand" title="Mapping – portable kaartsoftware">
+    <span class="brand-icon">🗺️</span>
+    <span class="brand-name">Mapping</span>
+    <span class="brand-sep">·</span>
+    <span id="project-title" class="project-title">Naamloos project</span>
+  </div>
+
+  <div class="tools" id="tool-buttons" role="toolbar" aria-label="Tekengereedschappen">
+    <button class="tool active" data-tool="select" title="Selecteren / verplaatsen (V)"><span data-icon="cursor"></span></button>
+    <button class="tool" data-tool="point" title="Markering plaatsen (M)"><span data-icon="pin"></span></button>
+    <button class="tool" data-tool="line" title="Lijn tekenen (L)"><span data-icon="polyline"></span></button>
+    <button class="tool" data-tool="polygon" title="Vlak tekenen (P)"><span data-icon="polygon"></span></button>
+    <button class="tool" data-tool="rect" title="Rechthoek tekenen (R)"><span data-icon="rect"></span></button>
+    <button class="tool" data-tool="circle" title="Cirkel tekenen (C)"><span data-icon="circle"></span></button>
+    <button class="tool" data-tool="measure" title="Afstand / oppervlak meten (T)"><span data-icon="ruler"></span></button>
+  </div>
+
+  <div class="search" id="search-box">
+    <span data-icon="search" class="search-ico"></span>
+    <input id="search-input" type="text" placeholder="Zoek plaats, adres of coördinaat…" autocomplete="off" spellcheck="false">
+    <button id="search-clear" class="icon-btn" title="Wissen" hidden><span data-icon="close"></span></button>
+    <div id="search-results" hidden></div>
+    <div id="search-status" hidden></div>
+  </div>
+
+  <div class="actions">
+    <button class="icon-btn" id="btn-locate" title="Mijn locatie (G)"><span data-icon="crosshair"></span></button>
+    <button class="icon-btn" id="btn-record" title="GPS-track opnemen (O)"><span data-icon="record"></span></button>
+    <button class="icon-btn" id="btn-import" title="Bestand importeren (Ctrl+O)"><span data-icon="folder"></span></button>
+    <button class="icon-btn" id="btn-export" title="Exporteren / afdrukken (Ctrl+S)"><span data-icon="save"></span></button>
+    <button class="icon-btn" id="btn-print" title="Kaart afdrukken (Ctrl+P)"><span data-icon="printer"></span></button>
+    <button class="icon-btn" id="btn-settings" title="Instellingen"><span data-icon="settings"></span></button>
+    <button class="icon-btn" id="btn-help" title="Help &amp; sneltoetsen (?)"><span data-icon="help"></span></button>
+    <button class="icon-btn only-mobile" id="btn-sidebar" title="Zijbalk"><span data-icon="menu"></span></button>
+  </div>
+</header>
+
+<!-- ======================= WERKVELD ======================= -->
+<div id="main">
+
+  <aside id="sidebar">
+    <nav id="tabs">
+      <button class="tab active" data-tab="objects">Objecten</button>
+      <button class="tab" data-tab="layers">Kaartlagen</button>
+      <button class="tab" data-tab="project">Project</button>
+    </nav>
+
+    <!-- Tab: objecten -->
+    <section class="tab-page" id="tab-objects">
+      <div class="list-tools">
+        <input id="feature-filter" type="text" placeholder="Filter objecten…" autocomplete="off">
+        <button class="icon-btn small" id="btn-fit" title="Alles in beeld brengen (F)"><span data-icon="fit"></span></button>
+      </div>
+      <ul id="feature-list"></ul>
+      <div id="feature-empty" class="empty-hint">
+        Nog geen objecten.<br>
+        Kies hierboven een gereedschap en teken op de kaart.
+      </div>
+
+      <!-- Eigenschappenpaneel (verschijnt bij selectie) -->
+      <div id="properties" hidden>
+        <div class="props-head">
+          <span id="props-type" class="badge">punt</span>
+          <span class="props-spacer"></span>
+          <button class="icon-btn small" id="props-dup" title="Dupliceren"><span data-icon="copy"></span></button>
+          <button class="icon-btn small danger" id="props-del" title="Verwijderen (Delete)"><span data-icon="trash"></span></button>
+        </div>
+        <label>Naam
+          <input id="props-name" type="text" placeholder="Naam van het object" autocomplete="off">
+        </label>
+        <label>Omschrijving
+          <textarea id="props-desc" rows="2" placeholder="Notities, adres, toegang…"></textarea>
+        </label>
+        <div class="props-row" id="props-icon-row">
+          <label class="grow">Symbool
+            <select id="props-icon"></select>
+          </label>
+        </div>
+        <div class="props-row">
+          <label class="grow">Kleur
+            <input id="props-color" type="color" value="#2563eb">
+          </label>
+          <label class="grow" id="props-weight-label">Lijndikte
+            <input id="props-weight" type="range" min="1" max="12" step="1" value="3">
+          </label>
+          <label class="grow" id="props-radius-label" hidden>Radius (m)
+            <input id="props-radius" type="number" min="1" step="1">
+          </label>
+        </div>
+        <div class="props-info" id="props-info"></div>
+        <div class="props-actions">
+          <button class="btn ghost" id="props-zoom"><span data-icon="fit"></span> In beeld</button>
+          <button class="btn ghost" id="props-coords"><span data-icon="crosshair"></span> Coördinaten</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: kaartlagen -->
+    <section class="tab-page" id="tab-layers" hidden>
+      <h3>Achtergrondkaart</h3>
+      <div id="basemap-list"></div>
+
+      <h3>Overlays</h3>
+      <label class="check"><input type="checkbox" id="ov-graticule"> Coördinatenraster</label>
+      <label class="check"><input type="checkbox" id="ov-names" checked> Namen tonen bij hover</label>
+
+      <div id="offline-box" class="info-box">
+        <div class="offline-line" id="offline-line">🌐 Online kaartbronnen</div>
+        <p id="offline-help" class="muted">
+          Wil je ook zonder internet werken? Draai
+          <code>tools/download_tiles.py</code> om een regio op te slaan op deze stick.
+        </p>
+        <button class="btn ghost full" id="btn-offline-help">Uitleg offline kaarten</button>
+      </div>
+
+      <h3>Eigen kaartlaag</h3>
+      <p class="muted">Voeg een eigen tegel-URL toe (XYZ/TMS-template).</p>
+      <button class="btn ghost full" id="btn-add-basemap"><span data-icon="plus"></span> Kaartlaag toevoegen</button>
+    </section>
+
+    <!-- Tab: project -->
+    <section class="tab-page" id="tab-project" hidden>
+      <label>Projectnaam
+        <input id="project-name" type="text" placeholder="Naamloos project" autocomplete="off">
+      </label>
+
+      <div class="stats" id="project-stats"></div>
+
+      <div class="btn-col">
+        <button class="btn primary full" id="prj-save"><span data-icon="save"></span> Project opslaan op stick</button>
+        <button class="btn full" id="prj-open"><span data-icon="folder"></span> Project openen</button>
+        <button class="btn full" id="prj-export-geojson"><span data-icon="download"></span> Exporteer GeoJSON</button>
+        <button class="btn full" id="prj-export-gpx"><span data-icon="download"></span> Exporteer GPX (GPS)</button>
+        <button class="btn full" id="prj-export-kml"><span data-icon="download"></span> Exporteer KML (Google Earth)</button>
+        <button class="btn full" id="prj-print"><span data-icon="printer"></span> Kaart afdrukken / PDF</button>
+      </div>
+
+      <div class="info-box">
+        <strong>Automatisch opslaan</strong>
+        <p class="muted" id="autosave-info">Wijzigingen worden lokaal bewaard in deze browser.</p>
+        <button class="btn ghost full" id="prj-forgot">Opgeslagen gegevens wissen</button>
+      </div>
+
+      <div class="info-box">
+        <strong>Over deze software</strong>
+        <p class="muted">
+          Mapping is volledig draagbaar: de hele map draait vanaf een USB-stick,
+          zonder installatie. Gegevens blijven op je eigen computer.
+          Bepaalde functies (zoeken, GPS, hoogte) hebben internet nodig.
+        </p>
+      </div>
+    </section>
+  </aside>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <!-- zwevende hints tijdens tekenen / meten -->
+    <div id="draw-hint" hidden>
+      <span id="draw-hint-text"></span>
+      <span class="hint-actions">
+        <button class="btn mini primary" id="draw-finish">Gereed ✓</button>
+        <button class="btn mini" id="draw-cancel">Annuleren (Esc)</button>
+      </span>
+    </div>
+
+    <!-- meet-resultaat -->
+    <div id="measure-badge" hidden>
+      <div id="measure-value">—</div>
+      <div class="measure-actions">
+        <button class="btn mini" id="measure-save">Opslaan als object</button>
+        <button class="btn mini" id="measure-clear">Wissen</button>
+      </div>
+    </div>
+
+    <!-- GPS-opname paneel -->
+    <div id="record-panel" hidden>
+      <div class="rec-dot"></div>
+      <div class="rec-stats">
+        <span id="rec-time">00:00</span>
+        <span id="rec-dist">0 m</span>
+        <span id="rec-points">0 punten</span>
+      </div>
+      <div class="measure-actions">
+        <button class="btn mini primary" id="rec-stop">Stoppen</button>
+        <button class="btn mini danger" id="rec-cancel">Annuleren</button>
+      </div>
+    </div>
+
+    <div id="drag-overlay" hidden><div>📂 Bestand hier loslaten om te importeren</div></div>
+  </div>
+</div>
+
+<!-- ======================= STATUSBALK ======================= -->
+<footer id="statusbar">
+  <span id="st-coords" title="Klik om coördinaten te kopiëren">–</span>
+  <button id="st-format" title="Wissel coördinaatformat (klik)">DD</button>
+  <span id="st-zoom">z –</span>
+  <span id="st-count">0 objecten</span>
+  <span id="st-net" class="ok">🌐 online</span>
+  <span id="st-msg" class="grow"></span>
+</footer>
+
+<!-- ======================= OVERIGE UI ======================= -->
+<div id="toasts"></div>
+<div id="context-menu" hidden></div>
+<div id="modal-root" hidden>
+  <div id="modal-backdrop"></div>
+  <div id="modal-card" role="dialog" aria-modal="true">
+    <div id="modal-title"></div>
+    <div id="modal-body"></div>
+    <div id="modal-actions"></div>
+  </div>
+</div>
+<div id="print-header">
+  <div id="print-title">Mapping</div>
+  <div id="print-meta"></div>
+</div>
+<input type="file" id="file-input" hidden>
+
+<script src="vendor/leaflet/dist/leaflet.js"></script>
+<script src="offline/manifest.js"></script>
+<script src="js/util.js"></script>
+<script src="js/coords.js"></script>
+<script src="js/geoio.js"></script>
+<script src="js/core.js"></script>
+<script src="js/basemaps.js"></script>
+<script src="js/render.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/measure.js"></script>
+<script src="js/gps.js"></script>
+<script src="js/search.js"></script>
+<script src="js/files.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

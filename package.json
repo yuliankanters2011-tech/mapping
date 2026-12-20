@@ -1,0 +1,20 @@
+{
+  "name": "mapping-portable",
+  "version": "1.0.0",
+  "description": "Portable kaartsoftware die volledig vanaf een USB-stick draait (geen installatie nodig).",
+  "private": true,
+  "scripts": {
+    "test": "node tests/unit.js && node tests/boot.js",
+    "test:unit": "node tests/unit.js",
+    "test:boot": "node tests/boot.js",
+    "serve": "python3 -m http.server 8000 --bind 0.0.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuliankanters2011-tech/mapping.git"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}
