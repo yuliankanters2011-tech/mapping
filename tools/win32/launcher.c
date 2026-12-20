@@ -18,6 +18,8 @@
 #include <shellapi.h>
 #include <string.h>
 
+#include "urlbuild.h"
+
 #define MAGIC     "MAPAPP01"
 #define MAGIC_LEN 8
 #define IDX_MAX   (8u * 1024u * 1024u)   /* index max 8 MB */
@@ -37,12 +39,6 @@ static void append(wchar_t *dst, size_t cap, const wchar_t *src) {
     dst[len] = 0;
 }
 
-static void appendChar(wchar_t *dst, size_t cap, wchar_t c) {
-    size_t len = 0;
-    while (dst[len]) len++;
-    if (len + 1 < cap) { dst[len] = c; dst[len + 1] = 0; }
-}
-
 /* little-endian lezers (veilig tegen uitlijning) */
 static unsigned rd32(const unsigned char *p) {
     return (unsigned)p[0] | ((unsigned)p[1] << 8) |
@@ -55,31 +51,6 @@ static unsigned long long rd64(const unsigned char *p) {
     unsigned long long v = 0;
     for (int i = 7; i >= 0; i--) v = (v << 8) | p[i];
     return v;
-}
-
-/* pad → file:///URL: UTF-8 conversie + percent-encoding van alles
-   behalve ongewijzigde tekens (ASCII, '/', ':') */
-static void toFileUrl(const wchar_t *path, wchar_t *out, size_t cap) {
-    char utf8[2 * MAX_PATH];
-    int n = WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8, sizeof utf8, NULL, NULL);
-    out[0] = 0;
-    append(out, cap, L"file:///");
-    if (n <= 0) return;
-    static const char hex[] = "0123456789ABCDEF";
-    for (int i = 0; utf8[i]; i++) {
-        unsigned char c = (unsigned char)utf8[i];
-        int keep = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                   (c >= '0' && c <= '9') ||
-                   c == '/' || c == ':' || c == '-' || c == '_' ||
-                   c == '.' || c == '~';
-        if (keep) {
-            appendChar(out, cap, (wchar_t)c);
-        } else {
-            wchar_t esc[4] = { L'%', (wchar_t)hex[c >> 4],
-                               (wchar_t)hex[c & 15], 0 };
-            append(out, cap, esc);
-        }
-    }
 }
 
 /* pad samenstellen uit omgevingsvariabele + achtervoegsel
@@ -447,7 +418,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR pCmd, int nCmdShow) {
     }
 
     wchar_t url[2 * MAX_PATH];
-    toFileUrl(index, url, 2 * MAX_PATH);
+    if (buildFileUrl(index, url, 2 * MAX_PATH) == 0) {
+        /* uitzonderlijk: pad te lang of vreemd – dan maar ruw openen */
+        if ((INT_PTR)ShellExecuteW(NULL, L"open", index, NULL, NULL,
+                                   SW_SHOWNORMAL) <= 32) {
+            showError(L"Mapping kon niet worden geopend.");
+            return 1;
+        }
+        return 0;
+    }
 
     /* 1) Edge in app-modus (op elke Windows 10/11) */
     wchar_t app[MAX_PATH];
