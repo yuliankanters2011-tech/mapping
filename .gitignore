@@ -1,0 +1,15 @@
+# Afhankelijkheden voor tests (de app zelf heeft geen npm nodig)
+node_modules/
+
+# Offline tegelpakketten kunnen groot zijn – niet in git
+offline/tiles/
+offline/manifest.js.bak
+
+# Overig
+*.log
+.DS_Store
+Thumbs.db
+
+# Python cache
+__pycache__/
+*.pyc

@@ -1,1 +1,166 @@
-# mapping
+# 🗺️ Mapping – portable kaartsoftware op een USB-stick
+
+**Mapping** is volledig zelfstandige kaartsoftware die *rechtstreeks vanaf een USB-stick* draait.
+Geen installatie, geen beheerdersrechten, geen internet nodig voor de basisfuncties:
+kopieer de map naar je stick, dubbelklik `START.bat` (Windows) of `start.sh` (macOS/Linux)
+en je werkt in elke computer met een moderne browser (Chrome, Edge, Firefox, Safari).
+
+> Al je gegevens blijven op je eigen computer/stick. Er wordt niets geüpload.
+
+---
+
+## ✨ Functies
+
+### Kaart & navigatie
+- 7 standaard achtergrondkaarten: OpenStreetMap, **BRT achtergrondkaart (PDOK)**,
+  **luchtfoto NL (PDOK)**, satelliet (Esri), topografisch met hoogtelijnen, donker en licht
+- **Offline tegelpakket van je eigen regio** (zie hieronder) – volledig zonder internet
+- Eigen kaartlaag toevoegen (elke XYZ/TMS-tegel-URL, bv. PDOK, MapTiler, eigen server)
+- Pan/zoom, schaalbalk, coördinatenraster-overlay, alles-in-beeld, printen/PDF
+- Plaats zoeken via OpenStreetMap (internet) – met directe plaatsing van een markering
+- Coördinaten invoeren in **DD, DMS of UTM**, inclusief plakken van meerdere coördinaten
+
+### Tekenen & meten
+- **Markeringen** met symbool (📍🚩🏥🌲…), kleur, naam en omschrijving
+- **Lijnen, vlakken, rechthoeken en cirkels** – slepen om te tekenen
+- Objecten **bewerken**: sleep punten, voeg punten toe (klik op tussenpunt), wijzig kleur/dikte/radius
+- **Meten**: afstand (met bochten) en oppervlak, live terwijl je tekent, opslaan als object
+- Selecteren, dupliceren, verwijderen, ongedaan maken (Ctrl+Z)
+
+### GPS & veldwerk
+- **Mijn locatie** – GPS-positie met nauwkeurigheidscirkel
+- **GPS-track opnemen** – live afstand, tijd en aantal punten, daarna opslaan als lijn
+- Rechtsklik-snelmenu: markering plaatsen, coördinaten kopiëren, zoomen, importeren
+
+### Gegevens
+- Importeren (slepen & neerzetten of knop): **GeoJSON, KML, GPX**
+- Exporteren: **projectbestand** (.map.json), **GeoJSON** (QGIS), **GPX** (GPS-toestellen),
+  **KML** (Google Earth), **afdrukken/PDF**
+- Automatisch lokaal bewaren + herstel bij het opnieuw openen
+- Objectlijst met filter, statistieken en projectnaam
+
+### Nettigheid
+- Sneltoetsen: `V M L P R C T` (gereedschappen), `G` GPS, `O` opnemen, `F` alles in beeld,
+  `Enter`/`Esc`/`Backspace` bij tekenen, `Delete` wissen, `?` = hulp
+- Coördinaatformat wisselen in de statusbalk (klik op `DD`)
+- Hoogte opvragen bij een punt (open-meteo, internet)
+
+---
+
+## 🚀 Snelstart
+
+1. **Kopieer deze hele map** naar je USB-stick (naar keuze in een map `Mapping`).
+2. Open `START.bat` (Windows) of `start.sh` (macOS/Linux) – of dubbelklik `index.html`.
+3. Kies linksboven een gereedschap en teken op de kaart.
+4. Druk op **?** voor hulp en alle sneltoetsen.
+
+> **Tip:** bewaar je werk regelmatig met *Project → Project opslaan op stick*.
+> Dan ligt er een `.map.json`-bestand op je stick dat je op elke computer weer opent.
+
+---
+
+## 💻 Windows-exe: `Mapping.exe`
+
+In `release/` zit een kant-en-klare Windows-executable:
+
+- **Dubbelklik `release/Mapping.exe`** – opent Mapping in een *eigen app-venster*
+  (Edge of Chrome in app-modus, dus geen browserbalk). Valt terug op je standaardbrowser
+  als Edge/Chrome ontbreekt.
+- Klein bestand (~77 KB), geen installatie, geen beheerdersrechts nodig,
+  draait rechtstreeks vanaf de USB-stick.
+- **Belangrijk:** laat `Mapping.exe` naast `index.html`, `css/`, `js/`, `vendor/`
+  en `offline/` staan – de app-bestanden blijven los op de stick (zo blijft
+  offline tegels bijwerken en projecten opslaan werken).
+
+Herbuilden (eenmalig `pip install ziglang`, werkt op Linux/macOS/Windows):
+
+```bash
+sh tools/build_win_exe.sh
+```
+
+### Optioneel: volledig losstaande exe (ingebouwde browser, ~85 MB)
+
+Wil je één *zelfstandig* exe-bestand mét ingebouwde Chromium-engine (geen browser
+nodig op de doelcomputer)? Dat bouwt met Electron op een computer mét internet:
+
+```bash
+npm install            # haalt Electron op
+npm run build:win      # → release/Mapping-Portable-1.0.0.exe
+```
+
+## 📴 Offline kaarten (één keer instellen, daarna overal zonder internet)
+
+De standaardkaarten hebben internet nodig. Met het meegeleverde script download je een
+regio tegels naar je stick:
+
+```bash
+# Nederlandse achtergrondkaart, 15 km rond Dongen, zoom 8-16 (≈ 100-400 MB)
+python tools/download_tiles.py --place "Dongen" --radius 15 --zooms 8-16
+
+# Of een rechthoekgebied opgeven
+python tools/download_tiles.py --bbox 51.58 4.89 51.67 4.98 --zooms 8-16
+
+# Luchtfoto/satelliet in plaats van stratenkaart
+python tools/download_tiles.py --place "Dongen" --radius 10 --zooms 8-17 --source luchtfoto
+
+# Alleen uitrekenen wat er zou worden gedownload (niets doen)
+python tools/download_tiles.py --place "Dongen" --radius 15 --zooms 8-16 --dry-run
+```
+
+- Bronnen: `osm`, `brt` (Nederland), `luchtfoto` (Nederland), `satelliet`
+- Er is maar één keer Python + internet nodig; daarna staat alles op de stick.
+- Na het draaien verschijnt **Kaartlagen → 💾 Offline (USB-stick)** automatisch in de app
+  (het script schrijft `offline/manifest.js`).
+- Te groot geworden regio? Verwijder de map `offline/tiles` en draai het script opnieuw
+  met lagere zoomlevels.
+
+---
+
+## 📁 Structuur
+
+```
+Mapping/
+├── index.html              ← open dit (of START.bat / start.sh / Mapping.exe)
+├── release/Mapping.exe     ← Windows-exe (dubbelklikken)
+├── START.bat               ← start op Windows (via browser)
+├── start.sh                ← start op macOS/Linux
+├── css/app.css             ← opmaak
+├── js/                     ← de applicatie (losse modules, geen build nodig)
+├── vendor/leaflet/         ← kaartbibliotheek (vendord, werkt offline)
+├── electron/               ← desktop-config (icoon, main.js, versie-info)
+├── offline/
+│   ├── manifest.js         ← wordt geschreven door de tegel-downloader
+│   └── tiles/              ← gedownloade tegels (niet in git)
+├── tools/
+│   ├── download_tiles.py   ← offline tegels maken
+│   ├── build_win_exe.sh    ← Mapping.exe opnieuw bouwen
+│   └── win32/launcher.c    ← broncode van de exe
+└── tests/                  ← automatische tests (node tests/unit.js && node tests/boot.js)
+```
+
+---
+
+## 🔧 Techniek
+
+- **Geen build, geen framework, geen installatie.** Gewoon HTML/CSS/JavaScript met
+  [Leaflet](https://leafletjs.com/) (BSD-2-Clause) lokaal in `vendor/`.
+- Werkt via `file://` (dubbelklik) én via een webserver; alle bestandsinvoer gaat via
+  bestandskiezers/slepen-neerzetten, dus geen server nodig.
+- Import/export volgt GeoJSON, KML (OGC) en GPX 1.1.
+- Tests: `npm install && npm test` (unit-tests voor wiskunde/import + een volledige
+  boot-test van de app in jsdom).
+
+## ⚠️ Kanten & aandacht
+
+- Zoeken, satellietkaarten, hoogte en standaardkaarten vragen **internet**; offline tegels,
+  GPS, tekenen en je eigen gegevens werken altijd.
+- Sommige browsers staan GPS alleen toe op `https://` of lokaal bestand – beide werkt hier;
+  sta locatie toe bij de eerste vraag.
+- OpenStreetMap-verkeer: gebruik bij grootschalig downloaden een redelijke pauze
+  (`--delay`) en bekijk het [gebruiksbeleid](https://operations.osmfoundation.org/policies/tiles/).
+- Bewaar de stick veilig: je projectbestanden bevatten mogelijk gevoelige locaties.
+
+## 📄 Licentie
+
+MIT – vrij te gebruiken, kopiëren en aan te passen. Leaflet valt onder BSD-2-Clause.
+Kaartbronnen vallen onder hun eigen voorwaarden (zie de bronvermelding in de kaart).
