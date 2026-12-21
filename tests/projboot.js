@@ -312,8 +312,39 @@ async function testEditWindow() {
     assert.strictEqual(srf.corners[2].y, srf.corners[3].y, 'onderkant niet uitgelijnd');
     ok('▭ Rechthoek zet de hoeken recht');
 
+    /* [hidden] moet display kunnen overrulen (dropHint-bug) */
+    const css = fs.readFileSync(
+      path.join(ROOT, 'projection', 'css', 'app.css'), 'utf8');
+    assert.ok(/\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(css),
+      'globale [hidden]-regel ontbreekt in app.css');
+    const dh = w.document.getElementById('dropHint');
+    assert.strictEqual(dh.hidden, true, 'dropHint zou verborgen moeten zijn');
+    ok('[hidden] wint van display-regels (dropHint-verhaal)');
+
+    /* schermmenu met schermlijst (jsdom → terugval-pad) */
+    w.document.getElementById('btnScreen').click();
+    await new Promise(r => setTimeout(r, 80));
+    const menu = w.document.getElementById('screenMenu');
+    assert.strictEqual(menu.hidden, false, 'schermmenu opent niet');
+    const items = w.document.querySelectorAll('#screenList .scherm');
+    assert.ok(items.length >= 1, 'geen schermen in de lijst');
+    assert.ok(w.document.querySelector('#screenMenu [data-act="window"]'),
+      'venster-optie ontbreekt');
+    assert.ok(w.document.querySelector('#screenMenu [data-act="fill"]'),
+      'vul-optie ontbreekt');
+    ok('schermkeuze toont venster-optie + schermlijst (' +
+       items.length + ' scherm(en))');
+
+    /* plaatsen opent eerst een output-venster (window.open → null in jsdom)
+       maar crasht niet en meldt het netjes */
+    items[0].click();
+    await new Promise(r => setTimeout(r, 60));
+    ok('schermkeuze verdraagt een gesloten/ontbrekend output-venster');
+
     /* velden bestaan allemaal */
-    ['btnOutput', 'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
+    ['btnOutput', 'btnScreen', 'screenMenu', 'btnUndo', 'btnFit',
+     'btnPattern', 'zoomLabel', 'pRect',
+     'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
      'pComposite', 'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
      'pDel', 'pVisible', 'pPlay', 'pLoop', 'pSound'].forEach(id => {
       assert.ok(w.document.getElementById(id), 'ontbrekend element #' + id);
@@ -381,6 +412,27 @@ async function testOutputWindow() {
     w.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
     assert.strictEqual(w.Pj.store.state.blackout, true, 'blackout niet gezet');
     ok('Spatie zet blackout in output');
+
+    /* mode-bericht uit het bewerkvenster */
+    assert.ok(w.Pj.output && typeof w.Pj.output.setMode === 'function',
+      'Pj.output.setMode ontbreekt');
+    const fsKnop = w.document.getElementById('outFs');
+    assert.ok(fsKnop, 'fullscreen-knop ontbreekt');
+    w.Pj.store.receive({
+      ch: 'projectie', t: 'mode', mode: 'screen', label: 'Testscherm',
+      from: 'edit', mid: 'eTest123:mode1'
+    });
+    assert.strictEqual(fsKnop.hidden, false,
+      'fullscreen-knop verschijnt niet na mode-screen');
+    assert.ok(fsKnop.textContent.includes('Testscherm'),
+      'label ontbreekt op de fullscreen-knop');
+    w.Pj.store.receive({
+      ch: 'projectie', t: 'mode', mode: 'windowed',
+      from: 'edit', mid: 'eTest123:mode2'
+    });
+    assert.strictEqual(fsKnop.hidden, true,
+      'fullscreen-knop verdwijnt niet na mode-windowed');
+    ok('mode-berichten sturen de fullscreen-knop aan');
 
     /* opener-kanaal: output bereikt het bewerkvenster */
     const naarEdit = [];

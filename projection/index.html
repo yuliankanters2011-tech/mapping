@@ -20,6 +20,14 @@
     <span id="zoomLabel" class="zoom" title="Zoomniveau">100%</span>
     <span class="sep"></span>
     <button id="btnOutput" title="Open het output-venster voor de projector (O)">🖵 Output-venster</button>
+    <button id="btnScreen" title="Kies op welk scherm het output-venster verschijnt">🖥 Scherm</button>
+    <div id="screenMenu" class="screenMenu" hidden>
+      <button data-act="window">▣ Gewoon venster (1024 × 600)</button>
+      <button data-act="fill">⛶ Huidig scherm vullen</button>
+      <div class="smSep"></div>
+      <div id="screenList" class="screenList"><div class="hint">Monitoren worden gezocht…</div></div>
+      <div class="smFoot hint">Na het plaatsen: klik in het output-venster op ⛶ voor volledig scherm op dat scherm.</div>
+    </div>
     <span class="sep"></span>
     <label class="fld">Resolutie
       <select id="selRes">
@@ -143,6 +151,7 @@
 <script src="js/draw.js"></script>
 <script src="js/store.js"></script>
 <script src="js/media.js"></script>
+<script src="js/screens.js"></script>
 <script src="js/render.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/app.js"></script>

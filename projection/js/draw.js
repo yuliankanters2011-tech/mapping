@@ -56,16 +56,12 @@
 
     const n = Math.max(2, Math.min(32, s.mesh || 8));
     const tex = s.tex || (s.tex = { rot: 0, flipX: false, flipY: false });
-    const exp = (opts && opts.exp) || 0.7;
+    const exp = (opts && opts.exp) || 0.7;   // clip-expansie (scherm-pixels)
+    const pad = 0.06;                        // overtekenen voorbij de cel (6%)
 
     ctx.save();
     ctx.globalAlpha = (s.opacity == null ? 1 : s.opacity);
     ctx.globalCompositeOperation = s.composite || 'source-over';
-
-    /* centroid voor het iets uitrekken van de clip (haarlijntjes weg) */
-    let cx = 0, cy = 0;
-    for (const p of s.corners) { cx += p.x; cy += p.y; }
-    cx /= 4; cy /= 4;
 
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -92,28 +88,34 @@
 
         ctx.save();
 
-        /* clip op de échte celvorm, licht uitgerekt vanaf het midden */
+        /* clip op de échte celvorm, licht uitgerekt vanaf de CEL zelf
+           (niet vanaf het oppervlak-midden) zodat elke naad langs beide
+           kanten wordt gedekt */
         const pts = [p00, p10, p11, p01];
+        let ccx = 0, ccy = 0;
+        for (const p of pts) { ccx += p.x; ccy += p.y; }
+        ccx /= 4; ccy /= 4;
         ctx.beginPath();
         for (let k = 0; k < 4; k++) {
           const p = pts[k];
-          let dx = p.x - cx, dy = p.y - cy;
-          const L = Math.hypot(dx, dy) || 1;
-          const ex = p.x + (dx / L) * exp;
-          const ey = p.y + (dy / L) * exp;
+          const dx = p.x - ccx, dy = p.y - ccy;
+          const L = Math.hypot(dx, dy);
+          const ex = L > 1e-6 ? p.x + (dx / L) * exp : p.x;
+          const ey = L > 1e-6 ? p.y + (dy / L) * exp : p.y;
           if (k === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
         }
         ctx.closePath();
         ctx.clip();
 
         /* affiene transformatie: eenheidsvierkant → parallellogram
-           (p00, p10, p01); de clip vangt het perspectiefverschil op.
-           transform() (niet setTransform) zodat de voorvertoning-
-           transform behouden blijft. */
+           (p00, p10, p01). De clip vangt het perspectiefverschil op;
+           het pad `pad` tekent de cel iets RUIMER zodat er nooit
+           kiertjes/antialias-naden tussen de cellen overblijven. */
         const a = p10.x - p00.x, b = p10.y - p00.y;
         const c = p01.x - p00.x, d = p01.y - p00.y;
         ctx.transform(a, b, c, d, p00.x, p00.y);
-        ctx.drawImage(el, su, sv, sw, sh, 0, 0, 1, 1);
+        ctx.drawImage(el, su, sv, sw, sh,
+                      -pad, -pad, 1 + 2 * pad, 1 + 2 * pad);
 
         ctx.restore();
       }

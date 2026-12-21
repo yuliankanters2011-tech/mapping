@@ -113,6 +113,28 @@
     requestAnimationFrame(loop);
   }
 
+  /* stand vanuit het bewerkvenster: 'windowed' of 'screen' (met label).
+     Volledig scherm kan alleen na een klik HIER (browser-eis) → knop. */
+  function setMode(mode, label) {
+    const fsBtn = document.getElementById('outFs');
+    if (mode === 'windowed') {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          const p = document.exitFullscreen();
+          if (p && p.catch) p.catch(() => {});
+        }
+      } catch (e) { /* mag niet */ }
+      if (fsBtn) fsBtn.hidden = true;
+    } else if (mode === 'screen') {
+      if (fsBtn) {
+        fsBtn.textContent = '⛶ Volledig scherm' + (label ? ' – ' + label : '');
+        fsBtn.hidden = false;
+        clearTimeout(setMode._t);
+        setMode._t = setTimeout(() => { if (fsBtn) fsBtn.hidden = true; }, 12000);
+      }
+    }
+  }
+
   function toggleFullscreen() {
     if (document.fullscreenElement) {
       document.exitFullscreen();
@@ -136,6 +158,15 @@
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+
+    /* knop: pas ná een klik hier mag het venster fullscreen */
+    const fsBtn = document.getElementById('outFs');
+    if (fsBtn) {
+      fsBtn.addEventListener('click', () => {
+        fsBtn.hidden = true;
+        toggleFullscreen();
+      });
+    }
 
     /* begroeting: staat + media ophalen via alle kanalen */
     Pj.store.send({ t: 'hello' });
@@ -177,6 +208,8 @@
       hintTimer = setTimeout(() => el.classList.add('fade'), 4000);
     }
   }
+
+  Pj.output = { setMode, toggleFullscreen };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
