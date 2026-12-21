@@ -108,11 +108,22 @@
     return Promise.all(jobs);
   }
 
-  /* output-kant: entry van een ontvangen url (nieuw of verversen) */
+  /* output-kant: entry van ontvangen media.
+     Voorkeur: meegezonden Blob (altijd bruikbaar, ook als de
+     objectURL van het andere venster niet laadt), dan dataURL,
+     dan de originele url. */
   function adoptRemote(m) {
-    if (!m || !m.url) return false;
+    if (!m || (!m.url && !m.blob && !m.dataURL)) return false;
+    let url = null;
+    try {
+      if (m.blob) url = URL.createObjectURL(m.blob);
+      else if (m.url) url = m.url;
+      else url = m.dataURL;
+    } catch (e) { url = m.dataURL || m.url || null; }
+    if (!url) return false;
+
     let e = store().media.get(m.id);
-    if (e && e.url === m.url && e.el) {
+    if (e && e.url === url && e.el) {
       e.muted = m.muted !== false;
       e.loop = m.loop !== false;
       applyAV(e);
@@ -120,12 +131,12 @@
     }
     e = {
       id: m.id, type: m.type, name: m.name,
-      url: m.url, blob: null, dataURL: null,
+      url: url, blob: null, dataURL: m.dataURL || null,
       muted: m.muted !== false, loop: m.loop !== false,
-      el: null, w: 0, h: 0, dur: 0
+      el: null, w: 0, h: 0, dur: 0, born: Date.now()
     };
     store().media.set(m.id, e);
-    attachElement(e, m.url);
+    attachElement(e, url);
     return true;
   }
 
@@ -170,6 +181,20 @@
 
   /* ---------------- afspelen ---------------- */
 
+  /* play() met nette terugval: autoplay-beleid kan het blokkeren
+     zodra geluid aan staat → één herprobeer zodra de video klaar is */
+  function playSafe(v) {
+    let p;
+    try { p = v.play(); } catch (e) { p = null; }
+    if (p && p.catch) {
+      p.catch(() => {
+        const retry = () => { try { v.play(); } catch (e) {} };
+        v.addEventListener('canplay', retry, { once: true });
+        setTimeout(() => { if (v.paused) retry(); }, 600);
+      });
+    }
+  }
+
   function localOp(id, op, time) {
     const e = store().media.get(id);
     if (!e || !e.el || e.type !== 'video') return;
@@ -180,8 +205,7 @@
       }
       v.muted = e.muted !== false;
       v.loop = e.loop !== false;
-      const p = v.play();
-      if (p && p.catch) p.catch(() => {});
+      playSafe(v);
       store().send({ t: 'vid', id: id, op: 'play', time: v.currentTime });
     } else if (op === 'pause') {
       v.pause();
@@ -200,8 +224,7 @@
       }
       v.muted = e.muted !== false;
       v.loop = e.loop !== false;
-      const p = v.play();
-      if (p && p.catch) p.catch(() => {});
+      playSafe(v);
     } else if (msg.op === 'pause') {
       v.pause();
     } else if (msg.op === 'sync') {
@@ -228,9 +251,92 @@
     return false;
   }
 
+  /* ---------------- testpatroon (kalibratie zonder bestand) ---------------- */
+
+  /* Tekent een kalibreerpatroon op een canvas: kleurbalken, raster,
+     cirkels, kruis en hoekmarkeringen – ideaal om de projector uit
+     te lijnen zonder een mediabestand te zoeken. */
+  function makeTestPatternCanvas() {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 1024;
+    const x = c.getContext('2d');
+    if (!x) return c;
+
+    x.fillStyle = '#101318';
+    x.fillRect(0, 0, 1024, 1024);
+
+    /* kleurbalken bovenaan */
+    const bars = ['#ffffff', '#ffff00', '#00ffff', '#00ff00',
+                  '#ff00ff', '#ff0000', '#0000ff', '#000000'];
+    for (let i = 0; i < bars.length; i++) {
+      x.fillStyle = bars[i];
+      x.fillRect(i * 128, 0, 128, 96);
+    }
+
+    /* raster */
+    x.strokeStyle = 'rgba(255,255,255,.28)';
+    x.lineWidth = 1;
+    for (let i = 0; i <= 1024; i += 64) {
+      x.beginPath(); x.moveTo(i, 96); x.lineTo(i, 1024); x.stroke();
+      x.beginPath(); x.moveTo(0, 96 + i * 0.9); x.lineTo(1024, 96 + i * 0.9); x.stroke();
+    }
+    x.strokeStyle = 'rgba(255,255,255,.55)';
+    for (let i = 0; i <= 1024; i += 256) {
+      x.beginPath(); x.moveTo(i, 96); x.lineTo(i, 1024); x.stroke();
+    }
+
+    /* concentrische cirkels */
+    x.strokeStyle = '#4da3ff';
+    x.lineWidth = 3;
+    for (let r = 80; r <= 400; r += 80) {
+      x.beginPath(); x.arc(512, 560, r, 0, Math.PI * 2); x.stroke();
+    }
+
+    /* kruis in het midden */
+    x.strokeStyle = '#ff5c68';
+    x.lineWidth = 4;
+    x.beginPath(); x.moveTo(512, 140); x.lineTo(512, 980); x.stroke();
+    x.beginPath(); x.moveTo(100, 560); x.lineTo(924, 560); x.stroke();
+
+    /* hoekmarkeringen */
+    x.strokeStyle = '#ffffff';
+    x.lineWidth = 6;
+    const m = 40, L = 120;
+    [[m, m, 1, 1], [1024 - m, m, -1, 1],
+     [1024 - m, 1024 - m, -1, -1], [m, 1024 - m, 1, -1]].forEach(([cx, cy, sx, sy]) => {
+      x.beginPath(); x.moveTo(cx, cy + sy * L); x.lineTo(cx, cy); x.lineTo(cx + sx * L, cy); x.stroke();
+    });
+
+    /* tekst */
+    x.fillStyle = '#ffffff';
+    x.font = '700 56px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.fillText('PROJECTIE TEST', 512, 190);
+    x.font = '500 32px system-ui, sans-serif';
+    x.fillText('1024 × 1024  ·  lijn uit, hoeken schuiven', 512, 240);
+
+    return c;
+  }
+
+  function addTestPattern(surf) {
+    const c = makeTestPatternCanvas();
+    const e = {
+      id: newId(), type: 'image', name: 'Testpatroon',
+      url: null, blob: null, dataURL: null,
+      muted: true, loop: true,
+      el: c, w: c.width, h: c.height, dur: 0, born: Date.now()
+    };
+    try { e.dataURL = c.toDataURL('image/png'); } catch (err) { /* jsdom */ }
+    store().media.set(e.id, e);
+    surf.media = e.id;
+    store().commitMedia();
+    return e;
+  }
+
   Pj.media = {
     entryFromFile, attachToSurface, detach,
     hydrateAll, adoptRemote, attachElement,
-    localOp, remoteOp, syncTick, anyPlaying, applyAV
+    localOp, remoteOp, syncTick, anyPlaying, applyAV,
+    addTestPattern, makeTestPatternCanvas, playSafe
   };
 })(typeof window !== 'undefined' ? window : globalThis);

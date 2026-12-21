@@ -106,19 +106,29 @@ en video's projecteren op een oppervlak (muur, object, podium) met perspectief-c
 
 - **Oppervlakken met hoeken slepen** – sleep de vier hoeken tot de projectie precies
   op je vlak past (corner-pin/keystone, met verstelbare mesh-fijnheid tot 24×24 voor
-  sterke vervormingen).
-- **Afbeeldingen én video's** per oppervlak, met loop, geluid, 90°-draaien en spiegelen.
-- **Twee vensters**: bewerken op je laptopscherm, het **output-venster** op je tweede
-  scherm/projector (`F` = volledig scherm, `Spacie` = beeld zwart, muispijl verdwijnt
-  vanzelf). De beeldverhouding blijft altijd intact.
+  sterke vervormingen). **Magnetisch snap** op randen, midden, andere hoeken en een
+  10-px-raster (groene stippellijnen; `Alt` = vrij slepen).
+- **🧪 Testpatroon** – kalibreerpatroon (kleurbalken, raster, cirkels, kruis) zonder
+  enig mediabestand: direct projecteren om de projector uit te lijnen.
+- **Afbeeldingen én video's** per oppervlak, met loop, geluid, 90°-draaien, spiegelen
+  en `▭ Rechthoek` (hoeken rechtzetten).
+- **Zoomen en pannen** in het bewerkvenster: muiswiel zoomt rond de muis, `Shift`+sleep
+  of middelste muisknop pant, `⊕ Inpakken`/`Ctrl+0` reset naar 100%.
+- **Ongedaan maken** (`Ctrl+Z`, tot 40 stappen) voor hoekslepen en wijzigingen.
+- **Twee vensters** met betrouwbare synchronisatie via drie kanalen (directe
+  postMessage mét media-Blobs, BroadcastChannel, localStorage): bewerken op je
+  laptopscherm, het **output-venster** op je tweede scherm/projector (`F` = volledig
+  scherm, `Spacie` = beeld zwart, muispijl verdwijnt vanzelf). Het output-venster
+  toont een verbindingsstatus en duidelijke meldingen (ipv. een doodzwart beeld)
+  zodra media niet wil laden of het bewerkvenster weg is.
 - Meerdere oppervlakken met zichtbaarheid, opacity en composiet (normaal/screen/
   additief/vermenigvuldig) voor overlappende projecties.
 - Resolutie 720p t/m 4K én staand; achtergrond zwart/raster/schaakbord.
 - Projecten opslaan als `.projectie.json` (Ctrl+S), automatisch herstel in de browser,
   slepen & loslaten van bestanden.
-- Sneltoetsen: `N` nieuw · `I` afbeelding · `V` video · `O` output · `Del` ·
-  `Ctrl+D` · `Ctrl+S` · `Tab` · pijltjes (hoek verplaatsen, `Shift` = ×10) ·
-  `Spacie` beeld zwart.
+- Sneltoetsen: `N` nieuw · `I` afbeelding · `V` video · `P` testpatroon · `O` output ·
+  `Ctrl+Z` ongedaan · `Ctrl+0` inpakken · `Del` · `Ctrl+D` · `Ctrl+S` · `Tab` ·
+  pijltjes (hoek verplaatsen, `Shift` = ×10) · muiswiel zoom · `Spacie` beeld zwart.
 
 ```bash
 # Projectie.exe bouwen (Python3 + `pip install ziglang` + node):

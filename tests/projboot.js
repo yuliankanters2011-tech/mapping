@@ -94,6 +94,9 @@ function buildDom(file) {
         window.URL.revokeObjectURL = () => {};
       }
       window.HTMLAnchorElement.prototype.click = function () {};
+      window.HTMLCanvasElement.prototype.toDataURL = function () {
+        return 'data:image/png;base64,TESTPATTERN';
+      };
       if (!window.PointerEvent) {
         window.PointerEvent = window.MouseEvent;
       }
@@ -241,6 +244,74 @@ async function testEditWindow() {
     assert.strictEqual(snap.state.surfaces.length, 2);
     ok('autosave naar localStorage werkt (' + snap.state.surfaces.length + ' oppervlakken)');
 
+    /* undo: hoek wijzigen en ongedaan maken */
+    w.Pj.render.setSelected(surf.id, 0);
+    const voorUndo = surf.corners[0].x;
+    w.Pj.render.nudge(7, 0);
+    assert.strictEqual(surf.corners[0].x, voorUndo + 7, 'nudge werkt niet');
+    assert.ok(w.Pj.store.undo(), 'undo gaf false terug');
+    assert.strictEqual(w.Pj.store.getSurface(surf.id).corners[0].x, voorUndo,
+      'undo herstelde de hoek niet');
+    ok('undo (Ctrl+Z) herstelt hoekwijzigingen');
+
+    /* testpatroon */
+    w.document.getElementById('btnPattern').click();
+    const pat = Array.from(w.Pj.store.media.values()).find(m => m.name === 'Testpatroon');
+    assert.ok(pat, 'testpatroon niet aangemaakt');
+    assert.ok(pat.el, 'testpatroon heeft geen tekenbron');
+    assert.ok(w.Pj.store.state.surfaces.some(x => x.media === pat.id),
+      'testpatroon niet gekoppeld aan een oppervlak');
+    ok('testpatroon plaatst kalibreerpatroon zonder bestand');
+
+    /* direct kanaal: postMessage naar het output-venster */
+    const verzonden = [];
+    w.Pj.store.setOutputWindow({
+      closed: false,
+      postMessage: m => verzonden.push(m)
+    });
+    w.Pj.store.commit('kanaaltest');
+    const laatste = verzonden[verzonden.length - 1];
+    assert.ok(laatste, 'geen bericht via postMessage verstuurd');
+    assert.strictEqual(laatste.t, 'state');
+    assert.strictEqual(laatste.ch, 'projectie');
+    ok('staat gaat via het directe postMessage-kanaal');
+
+    /* inkomend bericht via het message-event */
+    assert.strictEqual(w.Pj.store.state.blackout, false);
+    w.dispatchEvent(new w.MessageEvent('message', {
+      data: { ch: 'projectie', t: 'blackout', v: true,
+              mid: 'ext:1', from: 'output' }
+    }));
+    assert.strictEqual(w.Pj.store.state.blackout, true,
+      'message-event wordt niet ontvangen');
+    w.dispatchEvent(new w.MessageEvent('message', {
+      data: { ch: 'projectie', t: 'blackout', v: false,
+              mid: 'ext:2', from: 'output' }
+    }));
+    assert.strictEqual(w.Pj.store.state.blackout, false);
+    ok('message-event van het output-venster wordt verwerkt');
+
+    /* zoom + inpakken */
+    const z0 = w.Pj.render.getView().zoom;
+    w.document.getElementById('preview').dispatchEvent(new w.WheelEvent('wheel', {
+      deltaY: -300, clientX: 500, clientY: 300, bubbles: true, cancelable: true
+    }));
+    assert.ok(w.Pj.render.getView().zoom > z0, 'wiel-zoom verhoogt het zoomniveau niet');
+    w.Pj.render.fitView();
+    assert.strictEqual(w.Pj.render.getView().zoom, 1, 'inpakken reset de zoom niet');
+    ok('muiswiel zoomt en ⊕ Inpakken reset naar 100%');
+
+    /* rechthoek-reset */
+    const srf = w.Pj.store.getSurface(surf.id);
+    srf.corners[0].x += 37;
+    srf.corners[2].y += 11;
+    w.Pj.store.resetToRect(srf.id);
+    assert.strictEqual(srf.corners[0].x, srf.corners[3].x, 'links kant niet uitgelijnd');
+    assert.strictEqual(srf.corners[1].x, srf.corners[2].x, 'rechterkant niet uitgelijnd');
+    assert.strictEqual(srf.corners[0].y, srf.corners[1].y, 'bovenkant niet uitgelijnd');
+    assert.strictEqual(srf.corners[2].y, srf.corners[3].y, 'onderkant niet uitgelijnd');
+    ok('▭ Rechthoek zet de hoeken recht');
+
     /* velden bestaan allemaal */
     ['btnOutput', 'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
      'pComposite', 'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
@@ -279,6 +350,7 @@ async function testOutputWindow() {
 
     /* staat ontvangen (simuleer bericht van het bewerkvenster) */
     const msg = {
+      ch: 'projectie',
       t: 'state', epoch: 'eTest123', from: 'edit',
       mid: 'eTest123:abc',
       state: {
@@ -309,6 +381,19 @@ async function testOutputWindow() {
     w.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
     assert.strictEqual(w.Pj.store.state.blackout, true, 'blackout niet gezet');
     ok('Spatie zet blackout in output');
+
+    /* opener-kanaal: output bereikt het bewerkvenster */
+    const naarEdit = [];
+    try {
+      Object.defineProperty(w, 'opener', {
+        configurable: true,
+        value: { closed: false, postMessage: m => naarEdit.push(m) }
+      });
+    } catch (e) { /* jsdom */ }
+    w.Pj.store.send({ t: 'ping' });
+    assert.ok(naarEdit.some(m => m.t === 'ping'),
+      'ping ging niet via window.opener');
+    ok('output bereikt het bewerkvenster via window.opener');
 
   } catch (e) {
     fail('assertie output mislukt: ' + e.message);
