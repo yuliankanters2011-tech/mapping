@@ -73,13 +73,39 @@
     } catch (e) { /* ander kanaal redt het */ }
   }
 
+  /* directe berichten: meteen wegschrijven; staat-berichten mogen
+     samengevoegd worden (tijdens slepen komen er 60 per seconde) */
+  const LS_DIRECT = { hello: 1, needMedia: 1, media: 1, vid: 1,
+                      blackout: 1, mode: 1, ping: 1 };
+  let lsTimer = null;
+  let lsPending = null;
+
+  function lsFlush() {
+    if (lsTimer) { clearTimeout(lsTimer); lsTimer = null; }
+    if (lsPending == null) return;
+    const j = lsPending;
+    lsPending = null;
+    try { localStorage.setItem(LS_MSG, j); } catch (e) { /* vol */ }
+  }
+
+  function lsWrite(msg) {
+    const json = JSON.stringify(stripBlobs(msg));
+    if (LS_DIRECT[msg.t]) {
+      lsFlush();
+      try { localStorage.setItem(LS_MSG, json); } catch (e) { /* vol */ }
+      return;
+    }
+    lsPending = json;
+    if (!lsTimer) lsTimer = setTimeout(lsFlush, 250);
+  }
+
   function send(msg) {
     msg.ch = CH;
     msg.mid = epoch + ':' + Math.random().toString(36).slice(2, 9);
     msg.from = role;
     tryDirect(msg);
     if (chan) { try { chan.postMessage(msg); } catch (e) { /* storage valt terug */ } }
-    try { localStorage.setItem(LS_MSG, JSON.stringify(stripBlobs(msg))); } catch (e) { /* vol */ }
+    lsWrite(msg);
   }
 
   function isOurs(d) {
@@ -114,6 +140,8 @@
       } else if (msg.t === 'blackout') {
         state.blackout = !!msg.v;
         notify('blackout');
+      } else if (msg.t === 'mode') {
+        if (Pj.output && Pj.output.setMode) Pj.output.setMode(msg.mode, msg.label);
       }
     } else {
       /* edit-kant: output vraagt om synchronisatie */

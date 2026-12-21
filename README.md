@@ -115,6 +115,10 @@ en video's projecteren op een oppervlak (muur, object, podium) met perspectief-c
 - **Zoomen en pannen** in het bewerkvenster: muiswiel zoomt rond de muis, `Shift`+sleep
   of middelste muisknop pant, `⊕ Inpakken`/`Ctrl+0` reset naar 100%.
 - **Ongedaan maken** (`Ctrl+Z`, tot 40 stappen) voor hoekslepen en wijzigingen.
+- **🖥 Schermkeuze** – knop in de toolbar toont je monitoren (Window-management-API)
+  en verplaatst het output-venster naar het gekozen scherm; ook "gewoon venster"
+  en "huidig scherm vullen" als optie. Na het plaatsen klikt een knopje in het
+  output-venster naar volledig scherm op dát scherm (browsers eisen een klik daar).
 - **Twee vensters** met betrouwbare synchronisatie via drie kanalen (directe
   postMessage mét media-Blobs, BroadcastChannel, localStorage): bewerken op je
   laptopscherm, het **output-venster** op je tweede scherm/projector (`F` = volledig

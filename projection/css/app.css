@@ -3,6 +3,8 @@
    Palet: diepblauw-zwart met cyaan/blauwe accenten
    ============================================================ */
 * { box-sizing: border-box; }
+/* hidden moet altijd winnen – sommige componenten zetten display (flex/grid) */
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   font: 13px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
@@ -22,6 +24,7 @@ button, input, select { font: inherit; color: inherit; }
 body.edit { display: grid; grid-template-rows: 50px 1fr 28px; height: 100vh; }
 
 #topbar {
+  position: relative;
   display: flex; align-items: center; gap: 12px;
   padding: 0 14px;
   background: linear-gradient(180deg, #141922 0%, #11151d 100%);
@@ -71,6 +74,42 @@ button.on {
   background: linear-gradient(180deg, #1f4a30 0%, #1c3f2a 100%);
   border-color: #3f8b55; color: #b9f0ca;
 }
+.screenMenu {
+  position: absolute; top: 48px; left: 240px; z-index: 20;
+  background: linear-gradient(180deg, #171d27 0%, #141a23 100%);
+  border: 1px solid #2c3542; border-radius: 10px;
+  box-shadow: 0 16px 44px rgba(0,0,0,.55);
+  padding: 8px; min-width: 268px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.screenMenu button { text-align: left; width: 100%; box-shadow: none; }
+.screenMenu .smSep { height: 1px; background: #262e3a; margin: 4px 2px; }
+.screenList { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.screenList .scherm {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px; border-radius: 7px; cursor: pointer;
+  background: #131821; border: 1px solid #232b37;
+}
+.screenList .scherm:hover { background: #1a2333; border-color: #2c5f96; }
+.screenList .scherm .nm { flex: 1; font-weight: 500; }
+.screenList .scherm .dim { color: #71808f; font-size: 11px; }
+.screenList .scherm .nu {
+  font-size: 10px; background: #17375c; border: 1px solid #2c5f96;
+  color: #cfe6ff; border-radius: 10px; padding: 1px 7px;
+}
+.screenList .apiOff { color: #e8b44c; font-size: 11px; padding: 4px 6px; }
+.smFoot { padding: 6px 6px 2px; border-top: 1px solid #262e3a; margin-top: 4px; }
+
+/* output: fullscreen-knop (klik = gebruikershandeling van híer) */
+.outFs {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 14; font-size: 17px; padding: 14px 30px; border-radius: 12px;
+  background: rgba(14, 18, 24, .92); border: 1px solid #4da3ff;
+  color: #d6ecff; cursor: pointer;
+  box-shadow: 0 12px 44px rgba(0,0,0,.6), 0 0 0 4px rgba(77,163,255,.18);
+}
+.outFs:hover { background: rgba(23, 55, 92, .95); }
+
 .zoom {
   font-size: 11px; font-variant-numeric: tabular-nums;
   color: #93a1b0; background: #141920; border: 1px solid #2a323e;

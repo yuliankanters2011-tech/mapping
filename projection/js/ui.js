@@ -8,6 +8,7 @@
   const Pj = g.Pj = g.Pj || {};
 
   let outWin = null;
+  let closedPoll = null;
   let wantPlayId = null;          // media die vervangen wordt na kiezen bestand
   let pendingAttach = null;       // { surf } of { newSurf:true } voor bestandskeuze
 
@@ -228,9 +229,14 @@
     }
     Pj.store.setOutputWindow(outWin);      // direct kanaal voor staat + media
     $('#btnOutput').classList.add('on');
-    setTimeout(() => { if (outWin && outWin.closed) $('#btnOutput').classList.remove('on'); }, 1500);
-    setInterval(() => {
-      if (outWin && outWin.closed) $('#btnOutput').classList.remove('on');
+    clearInterval(closedPoll);
+    closedPoll = setInterval(() => {
+      if (!outWin || outWin.closed) {
+        $('#btnOutput').classList.remove('on');
+        clearInterval(closedPoll);
+        closedPoll = null;
+        Pj.store.setOutputWindow(null);
+      }
     }, 1000);
     flash('Output geopend – sleep het venster naar je projector, F = volledig scherm');
   }
@@ -473,6 +479,18 @@
     $('#btnUndo').onclick = doUndo;
     $('#btnFit').onclick = () => Pj.render.fitView();
     $('#btnOutput').onclick = openOutput;
+    $('#btnScreen').onclick = ev => { ev.stopPropagation(); openScreenMenu(); };
+    $('#screenMenu').addEventListener('click', ev => ev.stopPropagation());
+    document.addEventListener('click', closeScreenMenu);
+    $('#screenMenu').querySelector('[data-act="window"]').onclick = () => {
+      closeScreenMenu();
+      placeOnScreen({ type: 'window' });
+    };
+    $('#screenMenu').querySelector('[data-act="fill"]').onclick = () => {
+      closeScreenMenu();
+      const b = Pj.screens.currentBounds();
+      placeOnScreen({ type: 'fill', bounds: b, label: 'huidig scherm' });
+    };
     $('#btnSave').onclick = saveProject;
     $('#btnOpen').onclick = () => $('#fileProject').click();
 
@@ -633,11 +651,87 @@
 
     /* video-drift-correctie */
     setInterval(() => Pj.media.syncTick(), 2000);
-    /* hartslag: houdt de verbindingsstatus van het output-venster actief */
-    setInterval(() => Pj.store.send({ t: 'ping' }), 3000);
+    /* hartslag: houdt de verbindingsstatus van het output-venster actief
+       (alleen als dat venster open is – geen vuilnis anders) */
+    setInterval(() => {
+      if (outWin && !outWin.closed) Pj.store.send({ t: 'ping' });
+    }, 3000);
+
+    /* bestandskiezer geannuleerd? (geen change-evenement) → na korte
+       tijd de wachtende koppelmodus wissen zodat een later sleep-actie
+       niet per ongeluk aan de oude bron hangt */
+    window.addEventListener('focus', () => {
+      setTimeout(() => { pendingAttach = null; }, 700);
+    });
 
     /* eerste-start-melding */
     if (!Pj.store.state.surfaces.length) $('#firstRun').hidden = false;
+  }
+
+  /* ================= schermkeuze ================= */
+
+  function closeScreenMenu() {
+    $('#screenMenu').hidden = true;
+  }
+
+  function screenItem(sc) {
+    const div = document.createElement('div');
+    div.className = 'scherm';
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = '🖥 ' + sc.label;
+    const dim = document.createElement('span');
+    dim.className = 'dim';
+    dim.textContent = sc.width + ' × ' + sc.height;
+    div.appendChild(nm);
+    if (sc.current) {
+      const nu = document.createElement('span');
+      nu.className = 'nu';
+      nu.textContent = 'nu';
+      div.appendChild(nu);
+    }
+    div.appendChild(dim);
+    div.onclick = () => {
+      closeScreenMenu();
+      placeOnScreen({ type: 'screen', bounds: sc, label: sc.label });
+    };
+    return div;
+  }
+
+  async function openScreenMenu() {
+    const menu = $('#screenMenu');
+    if (!menu.hidden) { closeScreenMenu(); return; }
+    const btn = $('#btnScreen');
+    menu.style.left = Math.max(8, btn.offsetLeft - 60) + 'px';
+    menu.hidden = false;
+    const listEl = $('#screenList');
+    listEl.innerHTML = '<div class="hint">Monitoren worden gezocht…</div>';
+    const res = await Pj.screens.list();
+    listEl.innerHTML = '';
+    if (!res.api) {
+      const off = document.createElement('div');
+      off.className = 'apiOff';
+      off.textContent = '⚠ Lijst met schermen niet beschikbaar – gebruik "Huidig scherm vullen" of sleep het venster zelf naar je projector.';
+      listEl.appendChild(off);
+    }
+    for (const sc of res.screens) listEl.appendChild(screenItem(sc));
+  }
+
+  async function ensureOutput() {
+    if (!outWin || outWin.closed) {
+      openOutput();
+      await new Promise(r => setTimeout(r, 450));
+    }
+    return outWin && !outWin.closed ? outWin : null;
+  }
+
+  async function placeOnScreen(keuze) {
+    const win = await ensureOutput();
+    if (!win) return;
+    const wat = Pj.screens.place(win, keuze);
+    if (wat === 'window') flash('Output-venster: gewoon venster (1024 × 600)');
+    else flash('Output verplaatst naar ' + (keuze.label || 'scherm') +
+               ' – klik in dat venster op ⛶ voor volledig scherm');
   }
 
   function updateZoomLabel() {
