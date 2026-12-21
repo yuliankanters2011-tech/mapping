@@ -13,6 +13,11 @@
     <button id="btnAdd" class="prim" title="Nieuw leeg oppervlak (N)">+ Oppervlak</button>
     <button id="btnImage" title="Afbeelding kiezen en plaatsen (I)">🖼 Afbeelding</button>
     <button id="btnVideo" title="Video kiezen en plaatsen (V)">🎬 Video</button>
+    <button id="btnPattern" title="Kalibreerpatroon zonder mediabestand (P)">🧪 Testpatroon</button>
+    <span class="sep"></span>
+    <button id="btnUndo" title="Ongedaan maken (Ctrl+Z)">↩ Ongedaan</button>
+    <button id="btnFit" title="Weergave inpakken (Ctrl+0)">⊕ Inpakken</button>
+    <span id="zoomLabel" class="zoom" title="Zoomniveau">100%</span>
     <span class="sep"></span>
     <button id="btnOutput" title="Open het output-venster voor de projector (O)">🖵 Output-venster</button>
     <span class="sep"></span>
@@ -105,6 +110,7 @@
         <button id="pRot" title="Inhoud 90° draaien">↻ 90°</button>
         <button id="pFlipH" title="Horizontaal spiegelen">↔ Spiegel H</button>
         <button id="pFlipV" title="Verticaal spiegelen">↕ Spiegel V</button>
+        <button id="pRect" title="Hoeken terugzetten tot een nette rechthoek">▭ Rechthoek</button>
       </div>
 
       <div class="grp">Volgorde &amp; acties</div>
@@ -125,7 +131,7 @@
   <span id="stBlack" class="blackout" hidden>● BEELD ZWART</span>
   <span class="grow"></span>
   <span id="stSave" class="muted"></span>
-  <span class="muted keys">N nieuw · I afbeelding · V video · O output · Del verwijderen · Ctrl+D dupliceren · Ctrl+S opslaan · Spatie zwart</span>
+  <span class="muted keys">N nieuw · I afbeelding · V video · P testpatroon · O output · Ctrl+Z ongedaan · Ctrl+0 inpakken · muiswiel zoom · Shift+sleep pannen · Spatie zwart</span>
 </footer>
 
 <input type="file" id="fileImage" accept="image/*" hidden>

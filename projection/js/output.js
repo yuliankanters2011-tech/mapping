@@ -1,10 +1,11 @@
 /* ============================================================
    output.js – het output-venster (wat de projector toont)
 
-   - luistert naar de staat uit het bewerkvenster
+   - luistert naar de staat uit het bewerkvenster (3 kanalen)
    - tekent op output-resolutie, ingepast in dit venster
+   - verbindingsstatus + duidelijke meldingen i.p.v. een doodzwart
+     beeld: "wachten op bewerkvenster" en "media niet geladen"
    - F = volledig scherm, Spatie = beeld zwart
-   - verbergt de muispijl na stilte
    ============================================================ */
 (function () {
   'use strict';
@@ -12,6 +13,8 @@
   let canvas, ctx;
   let dirty = true;
   let hintTimer = null, cursorTimer = null;
+  let helloTries = 0;
+  let lastStatus = '';
 
   function resizeCanvas() {
     const st = Pj.store.state;
@@ -20,10 +23,48 @@
       canvas.width = w;
       canvas.height = h;
     }
-    /* beeldverhouding vasthouden (geen vervorming op de projector) */
     const scale = Math.min(window.innerWidth / w, window.innerHeight / h);
     canvas.style.width = Math.round(w * scale) + 'px';
     canvas.style.height = Math.round(h * scale) + 'px';
+  }
+
+  /* media die niet wil laden: contour + waarschuwing i.p.v. niets */
+  function drawMediaWarnings(ctx2, st) {
+    const now = Date.now();
+    for (const s of st.surfaces) {
+      if (!s.visible || !s.media) continue;
+      const e = Pj.store.media.get(s.media);
+      if (!e || e.el) continue;
+      const born = e.born || 0;
+      if (!born || now - born < 3500) continue;        // nog aan het laden
+      const h = Pj.Warp.unitToQuad(s.corners);
+      if (!h) continue;
+      const p = Pj.Warp.applyH(h, 0.5, 0.5);
+      const p0 = Pj.Warp.applyH(h, 0, 0);
+      const p1 = Pj.Warp.applyH(h, 1, 0);
+      const breedte = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      ctx2.save();
+      ctx2.strokeStyle = '#ff5c68';
+      ctx2.lineWidth = 3;
+      ctx2.setLineDash([12, 8]);
+      ctx2.beginPath();
+      ctx2.moveTo(s.corners[0].x, s.corners[0].y);
+      for (let i = 1; i < 4; i++) ctx2.lineTo(s.corners[i].x, s.corners[i].y);
+      ctx2.closePath();
+      ctx2.stroke();
+      ctx2.setLineDash([]);
+      const fs = Math.max(14, Math.min(30, breedte / 16));
+      ctx2.font = '600 ' + fs + 'px system-ui, sans-serif';
+      ctx2.textAlign = 'center';
+      ctx2.textBaseline = 'middle';
+      ctx2.fillStyle = 'rgba(10,13,16,.85)';
+      const msg = '⚠ ' + (e.name || 'media') + ' niet geladen';
+      const tw = ctx2.measureText(msg).width;
+      ctx2.fillRect(p.x - tw / 2 - 14, p.y - fs, tw + 28, fs * 2);
+      ctx2.fillStyle = '#ffb3b9';
+      ctx2.fillText(msg, p.x, p.y);
+      ctx2.restore();
+    }
   }
 
   function draw() {
@@ -34,8 +75,34 @@
       exp: 0.7,
       blackout: !!st.blackout
     });
-    document.getElementById('outWait').hidden =
-      !(Pj.store.state.surfaces.length === 0 && Pj.store.media.size === 0);
+    if (!st.blackout) drawMediaWarnings(ctx, st);
+
+    const wacht = Pj.store.contactAge() > 7000;
+    document.getElementById('outWait').hidden = !wacht ||
+      !(st.surfaces.length === 0);
+    updateStatus(wacht);
+  }
+
+  function updateStatus(wacht) {
+    const el = document.getElementById('outStatus');
+    if (!el) return;
+    const age = Pj.store.contactAge();
+    let txt, cls;
+    if (age < 7000) { txt = '● verbonden'; cls = 'on'; }
+    else if (age === Infinity || age > 7000) {
+      txt = '○ geen verbinding met bewerkvenster'; cls = 'off';
+    }
+    if (txt !== lastStatus) {
+      lastStatus = txt;
+      el.textContent = txt;
+      el.className = 'outStatus ' + cls;
+      el.hidden = false;
+    }
+    /* bij langere stilte opnieuw connecteren */
+    if (wacht && helloTries < 40) {
+      helloTries++;
+      Pj.store.send({ t: 'hello' });
+    }
   }
 
   function loop() {
@@ -70,10 +137,12 @@
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
-    /* begroeting: staat + media ophalen */
+    /* begroeting: staat + media ophalen via alle kanalen */
     Pj.store.send({ t: 'hello' });
+    setInterval(() => {
+      if (Pj.store.contactAge() > 7000) Pj.store.send({ t: 'hello' });
+    }, 2500);
 
-    /* sneltoetsen */
     window.addEventListener('keydown', ev => {
       if (ev.key === 'f' || ev.key === 'F') { ev.preventDefault(); toggleFullscreen(); }
       else if (ev.key === ' ') {
@@ -85,7 +154,6 @@
       wakeHint();
     });
 
-    /* muispijl verbergen na 2,5 s stilte */
     document.addEventListener('mousemove', () => {
       document.body.classList.remove('hidecursor');
       wakeHint();
@@ -94,7 +162,6 @@
     });
     cursorTimer = setTimeout(() => document.body.classList.add('hidecursor'), 2500);
 
-    /* eerste begroeting daarna weg */
     hintTimer = setTimeout(() => {
       document.getElementById('outHint').classList.add('fade');
     }, 7000);

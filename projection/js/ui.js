@@ -226,6 +226,7 @@
       meld('Het output-venster werd geblokkeerd. Sta vensters toe voor dit bestand en probeer opnieuw.');
       return;
     }
+    Pj.store.setOutputWindow(outWin);      // direct kanaal voor staat + media
     $('#btnOutput').classList.add('on');
     setTimeout(() => { if (outWin && outWin.closed) $('#btnOutput').classList.remove('on'); }, 1500);
     setInterval(() => {
@@ -359,6 +360,16 @@
     });
   }
 
+  function doUndo() {
+    if (Pj.store.undo()) {
+      const sel = Pj.render.getSel();
+      if (sel.id && !Pj.store.getSurface(sel.id)) Pj.render.setSelected(null, -1);
+      flash('Ongedaan gemaakt');
+    } else {
+      flash('Niets om ongedaan te maken');
+    }
+  }
+
   /* ================= sneltoetsen ================= */
 
   function inField(ev) {
@@ -373,6 +384,8 @@
 
       if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); saveProject(); return; }
       if (mod && ev.key.toLowerCase() === 'o') { ev.preventDefault(); $('#fileProject').click(); return; }
+      if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); doUndo(); return; }
+      if (mod && ev.key === '0') { ev.preventDefault(); Pj.render.fitView(); return; }
       if (inField(ev)) return;
 
       if (mod && ev.key.toLowerCase() === 'd') { ev.preventDefault(); duplicateSelected(); return; }
@@ -398,6 +411,8 @@
           ev.preventDefault(); chooseVideo(selectedSurface()); break;
         case 'o': case 'O':
           ev.preventDefault(); openOutput(); break;
+        case 'p': case 'P':
+          ev.preventDefault(); addTestPatternSurface(); break;
         case 'Delete': case 'Backspace':
           ev.preventDefault(); deleteSelected(); break;
         case 'Tab': {
@@ -438,10 +453,25 @@
 
   /* ================= knoppen / velden ================= */
 
+  function addTestPatternSurface() {
+    let s = selectedSurface();
+    if (!s || s.media) {
+      s = Pj.store.addSurface({});
+      Pj.store.commit('structure');
+    }
+    Pj.media.addTestPattern(s);
+    Pj.render.setSelected(s.id, -1);
+    $('#firstRun').hidden = true;
+    flash('Testpatroon geplaatst – sleep de hoeken naar je projectievlak');
+  }
+
   function initControls() {
     $('#btnAdd').onclick = addEmptySurface;
     $('#btnImage').onclick = () => chooseImage(selectedSurface());
     $('#btnVideo').onclick = () => chooseVideo(selectedSurface());
+    $('#btnPattern').onclick = addTestPatternSurface;
+    $('#btnUndo').onclick = doUndo;
+    $('#btnFit').onclick = () => Pj.render.fitView();
     $('#btnOutput').onclick = openOutput;
     $('#btnSave').onclick = saveProject;
     $('#btnOpen').onclick = () => $('#fileProject').click();
@@ -465,6 +495,12 @@
     $('#firstRunOk').onclick = () => { $('#firstRun').hidden = true; };
 
     /* --- eigenschappen --- */
+    ['#pName', '#pC0x', '#pC0y', '#pC1x', '#pC1y', '#pC2x', '#pC2y',
+     '#pC3x', '#pC3y', '#pOpacity', '#pMesh'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener('focus', () => Pj.store.pushHistory());
+    });
+
     $('#pName').oninput = ev => {
       const s = selectedSurface();
       if (s) { s.name = ev.target.value || 'Oppervlak'; Pj.store.commit('input'); }
@@ -537,8 +573,18 @@
     $('#pRot').onclick = () => {
       const s = selectedSurface();
       if (s) {
+        Pj.store.pushHistory();
         s.tex.rot = ((s.tex.rot || 0) + 90) % 360;
         Pj.store.commit('change');
+      }
+    };
+    $('#pRect').onclick = () => {
+      const s = selectedSurface();
+      if (s) {
+        Pj.store.pushHistory();
+        Pj.store.resetToRect(s.id);
+        Pj.store.commit('change');
+        flash('Hoeken teruggezet tot rechthoek');
       }
     };
     $('#pFlipH').onclick = () => {
@@ -575,17 +621,31 @@
       syncProps();                     // setVal slaat bewerkte velden over
       Pj.render.markDirty();
       if (reason === 'blackout') $('#stBlack').hidden = !Pj.store.state.blackout;
+      if (reason === 'undo') {
+        const sel = Pj.render.getSel();
+        if (sel.id && !Pj.store.getSurface(sel.id)) Pj.render.setSelected(null, -1);
+      }
     });
 
     buildList();
     showProps();
+    updateZoomLabel();
 
     /* video-drift-correctie */
     setInterval(() => Pj.media.syncTick(), 2000);
+    /* hartslag: houdt de verbindingsstatus van het output-venster actief */
+    setInterval(() => Pj.store.send({ t: 'ping' }), 3000);
 
     /* eerste-start-melding */
     if (!Pj.store.state.surfaces.length) $('#firstRun').hidden = false;
   }
 
-  Pj.ui = { init, buildList, syncProps, flash, openOutput };
+  function updateZoomLabel() {
+    const el = $('#zoomLabel');
+    if (el && Pj.render.getView) {
+      el.textContent = Math.round(Pj.render.getView().zoom * 100) + '%';
+    }
+  }
+
+  Pj.ui = { init, buildList, syncProps, flash, openOutput, updateZoomLabel };
 })(typeof window !== 'undefined' ? window : globalThis);
