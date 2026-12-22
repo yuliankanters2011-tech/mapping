@@ -114,6 +114,8 @@ en video's projecteren op een oppervlak (muur, object, podium) met perspectief-c
   en `▭ Rechthoek` (hoeken rechtzetten).
 - **Zoomen en pannen** in het bewerkvenster: muiswiel zoomt rond de muis, `Shift`+sleep
   of middelste muisknop pant, `⊕ Inpakken`/`Ctrl+0` reset naar 100%.
+- **Mediapreview** in het eigenschappenpaneel: thumbnail van de afbeelding of het
+  actuele videoframe, met afmetingen, duur en speel-status.
 - **Ongedaan maken** (`Ctrl+Z`, tot 40 stappen) voor hoekslepen en wijzigingen.
 - **🖥 Schermkeuze** – knop in de toolbar toont je monitoren (Window-management-API)
   en verplaatst het output-venster naar het gekozen scherm; ook "gewoon venster"

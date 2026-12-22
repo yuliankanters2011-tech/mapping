@@ -21,12 +21,19 @@ button, input, select { font: inherit; color: inherit; }
 ::selection { background: #2c5f96; color: #fff; }
 
 /* ---------- bewerkvenster: rasterlayout ---------- */
-body.edit { display: grid; grid-template-rows: 50px 1fr 28px; height: 100vh; }
+body.edit {
+  display: grid;
+  grid-template-rows: auto 1fr 28px;
+  grid-template-columns: minmax(0, 1fr);   /* vensterbrekte is leidend */
+  height: 100vh;
+}
 
 #topbar {
   position: relative;
-  display: flex; align-items: center; gap: 12px;
-  padding: 0 14px;
+  display: flex; align-items: center; gap: 10px 12px;
+  flex-wrap: wrap; min-height: 50px;
+  padding: 6px 14px;
+  overflow: hidden;
   background: linear-gradient(180deg, #141922 0%, #11151d 100%);
   border-bottom: 1px solid #232a34;
   box-shadow: 0 2px 12px rgba(0,0,0,.35);
@@ -46,7 +53,10 @@ body.edit { display: grid; grid-template-rows: 50px 1fr 28px; height: 100vh; }
   background: #1a212b; border: 1px solid #2a323e; border-radius: 20px;
   padding: 2px 8px; margin-left: 8px; vertical-align: middle;
 }
-.toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow: hidden; }
+.toolbar {
+  display: flex; align-items: center; gap: 6px 6px;
+  flex-wrap: wrap; row-gap: 6px; min-width: 0;
+}
 .toolbar .sep { width: 1px; height: 24px; background: #262e3a; margin: 0 5px; }
 
 button {
@@ -75,7 +85,7 @@ button.on {
   border-color: #3f8b55; color: #b9f0ca;
 }
 .screenMenu {
-  position: absolute; top: 48px; left: 240px; z-index: 20;
+  position: absolute; top: calc(100% + 4px); left: 240px; z-index: 20;
   background: linear-gradient(180deg, #171d27 0%, #141a23 100%);
   border: 1px solid #2c3542; border-radius: 10px;
   box-shadow: 0 16px 44px rgba(0,0,0,.55);
@@ -141,7 +151,11 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="checkbox"] { accent-color: #4da3ff; width: 14px; height: 14px; }
 
 /* ---------- hoofdgebied ---------- */
-main { display: grid; grid-template-columns: 236px 1fr 284px; min-height: 0; }
+main {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr) 284px;
+  min-width: 0; min-height: 0;
+}
 
 #listPane, #propsPane {
   background: #0f131a; border-right: 1px solid #1f252f;
@@ -260,6 +274,14 @@ main { display: grid; grid-template-columns: 236px 1fr 284px; min-height: 0; }
 .chk:hover { color: #c3cddb; }
 .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .btnrow button { padding: 5px 9px; font-size: 12px; }
+.pPreview {
+  display: block; width: 100%; aspect-ratio: 16 / 9;
+  background: #0a0d12; border: 1px solid #2a323e;
+  border-radius: 8px; margin: 4px 0 6px;
+  object-fit: contain;
+}
+.pMediaMeta { font-size: 11px; color: #93a1b0; margin-bottom: 4px; }
+
 .mediaName {
   font-size: 12px; color: #cfe6ff; background: #16283f; border: 1px solid #2c5f96;
   border-radius: 7px; padding: 6px 9px; margin-bottom: 5px;
