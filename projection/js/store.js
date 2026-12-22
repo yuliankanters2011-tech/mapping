@@ -234,21 +234,45 @@
     const sh = opts.h || Math.round(h * 0.4);
     const x = opts.x != null ? opts.x : Math.round((w - sw) / 2);
     const y = opts.y != null ? opts.y : Math.round((h - sh) / 2);
+    const shape = opts.shape || 'quad';
+    let corners;
+    if (shape === 'tri') {
+      corners = [
+        { x: x, y: y },
+        { x: x + sw, y: y },
+        { x: x + sw, y: y + sh }
+      ];
+    } else if (shape === 'poly') {
+      corners = [
+        { x: x, y: y },
+        { x: x + sw / 2, y: y },
+        { x: x + sw, y: y },
+        { x: x + sw, y: y + sh },
+        { x: x, y: y + sh }
+      ];
+    } else if (shape === 'circle') {
+      const cx = x + sw / 2, cy = y + sh / 2;
+      const r = Math.max(4, Math.min(sw, sh) / 2);
+      corners = [{ x: cx, y: cy }, { x: cx + r, y: cy }];
+    } else {
+      corners = [
+        { x: x, y: y },
+        { x: x + sw, y: y },
+        { x: x + sw, y: y + sh },
+        { x: x, y: y + sh }
+      ];
+    }
     const s = {
       id: 's' + (state.seq++),
       name: opts.name || ('Oppervlak ' + (state.surfaces.length + 1)),
+      shape: shape,
       visible: true,
       opacity: 1,
       composite: 'source-over',
       mesh: 8,
       tex: { rot: 0, flipX: false, flipY: false },
       media: null,
-      corners: [
-        { x: x, y: y },
-        { x: x + sw, y: y },
-        { x: x + sw, y: y + sh },
-        { x: x, y: y + sh }
-      ]
+      corners: corners
     };
     state.surfaces.push(s);
     return s;
@@ -287,17 +311,113 @@
   }
 
   /* zet alle hoeken terug tot een nette rechthoek (behoudt formaat) */
+  /* Omsluitende rechthoek van de huidige vorm (cirkel: middelpunt+straal). */
+  function bboxOf(s) {
+    const c = s.corners || [];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    if ((s.shape || 'quad') === 'circle' && c[0] && c[1]) {
+      const r = Pj.Warp.dist(c[0], c[1]);
+      x0 = c[0].x - r; x1 = c[0].x + r;
+      y0 = c[0].y - r; y1 = c[0].y + r;
+    } else {
+      for (const p of c) {
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+      }
+    }
+    if (!isFinite(x0)) { x0 = 0; x1 = 100; y0 = 0; y1 = 100; }
+    return { x0, x1, y0, y1 };
+  }
+
+  /* Vorm van het oppervlak wijzigen met behoud van positionering:
+     vierhoek→driehoek/veelhoek houdt de geslepen hoeken (keystone),
+     naar cirkel/rechthoek gebruikt de omsluitende rechthoek. */
+  function changeShape(s, shape) {
+    if (!s || !shape || (s.shape || 'quad') === shape) return false;
+    const old = s.shape || 'quad';
+    const c = s.corners;
+    const cl = p => ({ x: Math.round(p.x), y: Math.round(p.y) });
+    const mid = (a, b) => ({ x: Math.round((a.x + b.x) / 2),
+                             y: Math.round((a.y + b.y) / 2) });
+    const bb = bboxOf(s);
+    const TL = { x: bb.x0, y: bb.y0 }, TR = { x: bb.x1, y: bb.y0 };
+    const BR = { x: bb.x1, y: bb.y1 }, BL = { x: bb.x0, y: bb.y1 };
+    let next = null;
+    if (shape === 'quad') {
+      next = [TL, TR, BR, BL];
+    } else if (shape === 'tri') {
+      next = (old === 'quad' && c.length >= 3)
+        ? c.slice(0, 3).map(cl) : [TL, TR, BR];
+    } else if (shape === 'poly') {
+      if (old === 'quad' && c.length >= 4) {
+        next = [cl(c[0]), mid(c[0], c[1]), cl(c[1]), cl(c[2]), cl(c[3])];
+      } else if (old === 'tri' && c.length >= 3) {
+        /* twee tussenpunten: pentagon met dezelfde silhouet */
+        next = [cl(c[0]), mid(c[0], c[1]), cl(c[1]), cl(c[2]),
+                mid(c[2], c[0])];
+      } else {
+        next = [TL, mid(TL, TR), TR, BR, BL];
+      }
+    } else if (shape === 'circle') {
+      const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+      const r = Math.max(4, Math.min(bb.x1 - bb.x0, bb.y1 - bb.y0) / 2);
+      next = [{ x: Math.round(cx), y: Math.round(cy) },
+              { x: Math.round(cx + r), y: Math.round(cy) }];
+    }
+    if (!next) return false;
+    s.shape = shape;
+    s.corners = next;
+    return true;
+  }
+
   function resetToRect(id) {
     const s = getSurface(id);
     if (!s) return;
-    const xs = s.corners.map(c => c.x), ys = s.corners.map(c => c.y);
-    const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
-    const y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    const bb = bboxOf(s);
+    const x0 = Math.round(bb.x0), x1 = Math.round(bb.x1);
+    const y0 = Math.round(bb.y0), y1 = Math.round(bb.y1);
+    const shape = s.shape || 'quad';
+    if (shape === 'circle') {
+      const cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
+      const r = Math.max(4, Math.round(Math.min(x1 - x0, y1 - y0) / 2));
+      s.corners = [{ x: cx, y: cy }, { x: cx + r, y: cy }];
+      return;
+    }
+    if (shape === 'tri') {
+      s.corners = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }];
+      return;
+    }
+    if (shape === 'poly') {
+      const n = s.corners.length;
+      const segs = [
+        { a: { x: x0, y: y0 }, b: { x: x1, y: y0 }, L: x1 - x0 },
+        { a: { x: x1, y: y0 }, b: { x: x1, y: y1 }, L: y1 - y0 },
+        { a: { x: x1, y: y1 }, b: { x: x0, y: y1 }, L: x1 - x0 },
+        { a: { x: x0, y: y1 }, b: { x: x0, y: y0 }, L: y1 - y0 }
+      ];
+      const per = segs.reduce((t, g) => t + Math.max(0, g.L), 0) || 1;
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        let d = (i / n) * per;
+        let seg = segs[0];
+        for (const g of segs) {
+          if (d <= g.L || g === segs[segs.length - 1]) { seg = g; break; }
+          d -= g.L;
+        }
+        const t = seg.L > 1e-9 ? Math.min(1, d / seg.L) : 0;
+        pts.push({
+          x: Math.round(seg.a.x + (seg.b.x - seg.a.x) * t),
+          y: Math.round(seg.a.y + (seg.b.y - seg.a.y) * t)
+        });
+      }
+      s.corners = pts;
+      return;
+    }
     s.corners = [
-      { x: Math.round(x0), y: Math.round(y0) },
-      { x: Math.round(x1), y: Math.round(y0) },
-      { x: Math.round(x1), y: Math.round(y1) },
-      { x: Math.round(x0), y: Math.round(y1) }
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 }
     ];
   }
 
@@ -412,6 +532,8 @@
     pushHistory, undo, historyLength,
     addSurface, getSurface, removeSurface, duplicateSurface, moveOrder,
     resetToRect,
+    changeShape,
+    bboxOf,
     bumpEpoch() { epoch = newEpoch(); }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -46,7 +46,9 @@
       const badge = document.createElement('span');
       badge.className = 'badge';
       const e = s.media ? Pj.store.media.get(s.media) : null;
-      badge.textContent = !e ? '＋' : e.type === 'video' ? '🎬' : '🖼';
+      const GLYPH = { quad: '▭', tri: '△', poly: '⬠', circle: '●' };
+      const sg = GLYPH[Pj.Warp.shapeOf(s)] || '▭';
+      badge.textContent = sg + (!e ? '' : e.type === 'video' ? '🎬' : '🖼');
       if (!e) badge.title = 'Geen media';
 
       const acts = document.createElement('span');
@@ -85,6 +87,57 @@
     el.value = v;
   }
 
+  /* Hoekvelden opbouwen op basis van de vorm (3–8 punten of cirkel):
+     de rijen krijgen id's pC0x/pC0y … zodat bestaande hooks blijven
+     werken; bij vormwijziging worden ze opnieuw opgebouwd. */
+  let cornerRowSig = '';
+  function syncCornerRows(s) {
+    const shape = Pj.Warp.shapeOf(s);
+    const n = s.corners.length;
+    const sig = shape + ':' + n;
+    if (sig !== cornerRowSig) {
+      cornerRowSig = sig;
+      const labels = shape === 'quad'
+        ? ['linksboven', 'rechtsboven', 'rechtsonder', 'linksonder']
+        : shape === 'circle' ? ['middelpunt', 'rand (straal)']
+        : null;
+      const box = $('#pCorners');
+      box.innerHTML = '';
+      for (let c = 0; c < n; c++) {
+        const row = document.createElement('div');
+        row.className = 'c';
+        const lab = document.createElement('span');
+        lab.textContent = labels ? (labels[c] || ('punt ' + (c + 1)))
+                                 : ('punt ' + (c + 1));
+        const fx = document.createElement('input');
+        fx.type = 'number'; fx.step = '1';
+        fx.id = 'pC' + c + 'x';
+        const fy = document.createElement('input');
+        fy.type = 'number'; fy.step = '1';
+        fy.id = 'pC' + c + 'y';
+        row.appendChild(lab); row.appendChild(fx); row.appendChild(fy);
+        const upd = () => {
+          const s2 = selectedSurface();
+          if (!s2 || !s2.corners[c]) return;
+          const st = Pj.store.state;
+          s2.corners[c].x = clamp(Number(fx.value) || 0, -40, st.output.width + 40);
+          s2.corners[c].y = clamp(Number(fy.value) || 0, -40, st.output.height + 40);
+          Pj.store.commit('input');
+          Pj.render.markDirty();
+        };
+        fx.oninput = upd; fy.oninput = upd;
+        fx.onfocus = () => Pj.store.pushHistory();
+        fy.onfocus = () => Pj.store.pushHistory();
+        box.appendChild(row);
+      }
+    }
+    const rows = $('#pCorners').children;
+    for (let c = 0; c < n && c < rows.length; c++) {
+      setVal(rows[c].children[1], Math.round(s.corners[c].x));
+      setVal(rows[c].children[2], Math.round(s.corners[c].y));
+    }
+  }
+
   function syncProps(force) {
     const s = selectedSurface();
     $('#props').hidden = !s;
@@ -93,10 +146,8 @@
     const st = Pj.store.state;
 
     setVal($('#pName'), s.name);
-    for (let c = 0; c < 4; c++) {
-      setVal($('#pC' + c + 'x'), Math.round(s.corners[c].x));
-      setVal($('#pC' + c + 'y'), Math.round(s.corners[c].y));
-    }
+    syncCornerRows(s);
+    setVal($('#pShape'), Pj.Warp.shapeOf(s));
 
     const e = s.media ? Pj.store.media.get(s.media) : null;
     $('#pMediaNone').hidden = !!e;
@@ -470,8 +521,23 @@
           ev.preventDefault(); openOutput(); break;
         case 'p': case 'P':
           ev.preventDefault(); addTestPatternSurface(); break;
-        case 'Delete': case 'Backspace':
+        case 'Delete': case 'Backspace': {
+          const sel = Pj.render.getSel();
+          const s = sel.id ? Pj.store.getSurface(sel.id) : null;
+          if (ev.key === 'Backspace' && s && Pj.Warp.shapeOf(s) === 'poly' &&
+              s.corners.length > 3 && sel.corner >= 0 &&
+              sel.corner < s.corners.length) {
+            ev.preventDefault();
+            Pj.store.pushHistory();
+            s.corners.splice(sel.corner, 1);
+            Pj.render.setSelected(s.id, -1);
+            Pj.store.commit('structure');
+            Pj.render.markDirty();
+            flash('Punt verwijderd – ' + s.corners.length + ' punten over');
+            break;
+          }
           ev.preventDefault(); deleteSelected(); break;
+        }
         case 'Tab': {
           ev.preventDefault();
           const st = Pj.store.state;
@@ -502,8 +568,60 @@
           break;
         }
         case '1': case '2': case '3': case '4':
+        case '5': case '6': case '7': case '8': case '9':
           if (Pj.render.getSel().id) Pj.render.setActiveCorner(Number(ev.key) - 1);
           break;
+      }
+    });
+  }
+
+  /* ================= dubbelklik ================= */
+
+  function initDblClick() {
+    const pv = $('#preview');
+    if (!pv) return;
+    pv.addEventListener('dblclick', (ev) => {
+      const pt = Pj.render.toOutput(ev.clientX, ev.clientY);
+      const s = Pj.render.hitSurface(pt);
+      if (!s || !s.visible) return;
+      const shape = Pj.Warp.shapeOf(s);
+
+      if (shape === 'poly') {
+        if (s.corners.length >= 8) {
+          flash('Veelhoek heeft al 8 punten (maximum)');
+          return;
+        }
+        const scale = Pj.render.getFit().scale * Pj.render.getView().zoom;
+        /* te dicht op bestaand punt? dan negeren */
+        for (const c of s.corners) {
+          if (Pj.Warp.dist(pt, c) * scale < 10) return;
+        }
+        /* dichtstbijzijnde rand: punt daar invoegen */
+        const n = s.corners.length;
+        let best = null;
+        for (let i = 0; i < n; i++) {
+          const a = s.corners[i], b = s.corners[(i + 1) % n];
+          const pr = Pj.Warp.projOnSegment(pt, a, b);
+          const d = Pj.Warp.dist(pt, pr) * scale;
+          if (!best || d < best.d) best = { i, pr, d };
+        }
+        if (best && best.d < 16) {
+          Pj.store.pushHistory();
+          s.corners.splice(best.i + 1, 0,
+            { x: Math.round(best.pr.x), y: Math.round(best.pr.y) });
+          Pj.render.setSelected(s.id, -1);
+          Pj.store.commit('structure');
+          Pj.render.markDirty();
+          syncProps(true);
+          flash('Punt toegevoegd (' + s.corners.length + ' punten)');
+        }
+        return;
+      }
+
+      /* leeg oppervlak → direct een afbeelding kiezen */
+      if (!s.media) {
+        Pj.render.setSelected(s.id, -1);
+        chooseImage(s);
       }
     });
   }
@@ -574,18 +692,7 @@
       const s = selectedSurface();
       if (s) { s.name = ev.target.value || 'Oppervlak'; Pj.store.commit('input'); }
     };
-    for (let c = 0; c < 4; c++) {
-      const fx = $('#pC' + c + 'x'), fy = $('#pC' + c + 'y');
-      const upd = () => {
-        const s = selectedSurface();
-        if (!s) return;
-        const st = Pj.store.state;
-        s.corners[c].x = clamp(Number(fx.value) || 0, -40, st.output.width + 40);
-        s.corners[c].y = clamp(Number(fy.value) || 0, -40, st.output.height + 40);
-        Pj.store.commit('input');
-      };
-      fx.oninput = upd; fy.oninput = upd;
-    }
+
 
     $('#pPlay').onclick = () => {
       const s = selectedSurface();
@@ -615,6 +722,19 @@
       const s = selectedSurface();
       const e = s && s.media ? Pj.store.media.get(s.media) : null;
       if (e) { e.muted = !ev.target.checked; Pj.media.applyAV(e); Pj.store.commitMedia(); }
+    };
+
+    $('#pShape').onchange = ev => {
+      const s = selectedSurface();
+      if (!s) return;
+      Pj.store.pushHistory();
+      if (Pj.store.changeShape(s, ev.target.value)) {
+        Pj.store.commit('structure');
+        Pj.render.markDirty();
+        const opt = ev.target.selectedOptions[0];
+        flash('Vorm gewijzigd: ' + (opt ? opt.textContent : ev.target.value));
+      }
+      syncProps(true);
     };
 
     $('#pVisible').onchange = ev => {
@@ -683,6 +803,7 @@
     initControls();
     initKeys();
     initDnd();
+    initDblClick();
     Pj.render.setOnSelect(select);
 
     Pj.store.subscribe(reason => {
@@ -693,6 +814,7 @@
       if (reason === 'undo') {
         const sel = Pj.render.getSel();
         if (sel.id && !Pj.store.getSurface(sel.id)) Pj.render.setSelected(null, -1);
+        if (!Pj.store.state.surfaces.length) $('#firstRun').hidden = false;
       }
     });
 

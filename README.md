@@ -116,6 +116,11 @@ en video's projecteren op een oppervlak (muur, object, podium) met perspectief-c
   of middelste muisknop pant, `⊕ Inpakken`/`Ctrl+0` reset naar 100%.
 - **Mediapreview** in het eigenschappenpaneel: thumbnail van de afbeelding of het
   actuele videoframe, met afmetingen, duur en speel-status.
+- **Vier vormen** per oppervlak (Vormtype in de eigenschappen): **vierhoek** (echte
+  perspectief-homografie), **driehoek** (het beeld vult de driehoek volledig),
+  **veelhoek** met 4–8 punten — *dubbelklik op een rand voegt een punt toe,
+  Backspace verwijdert het actieve punt* — en **cirkel** (middelpunt + straal slepen).
+  De vormwissel behoudt je positionering en `▭ Rechthoek` reset per vorm.
 - **Ongedaan maken** (`Ctrl+Z`, tot 40 stappen) voor hoekslepen en wijzigingen.
 - **🖥 Schermkeuze** – knop in de toolbar toont je monitoren (Window-management-API)
   en verplaatst het output-venster naar het gekozen scherm; ook "gewoon venster"

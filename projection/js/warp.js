@@ -101,5 +101,57 @@
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
-  Pj.Warp = { solve, homography, unitToQuad, applyH, quadContains, mapUV, dist };
+  /* ------- vormen: driehoek, veelhoek, cirkel ------- */
+
+  /* Rationale vierkant→driehoek-afbeelding:
+       P(u,v) = A + u(B−A) + v(1−u)(C−A)
+     is een birelectie op de driehoek; (0,0)→A, (1,0)→B, (0,1)→C en het
+     hele textuurvlak [0,1]² vult exact de driehoek (geen half beeld). */
+  function triMap(c, u, v) {
+    const A = c[0], B = c[1], C = c[2];
+    const x = u, y = v * (1 - u);
+    return {
+      x: A.x + x * (B.x - A.x) + y * (C.x - A.x),
+      y: A.y + x * (B.y - A.y) + y * (C.y - A.y)
+    };
+  }
+
+  /* Punt-in-veelhoek (winding-test over n punten). */
+  function polyContains(pts, px, py) {
+    let inside = false;
+    const n = pts.length;
+    if (n < 3) return false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+      const hit = ((yi > py) !== (yj > py)) &&
+        (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-12) + xi);
+      if (hit) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* Cirkel: corners = [middelpunt, randpunt]; straal = afstand ertussen. */
+  function circleContains(c, px, py) {
+    if (!c[0] || !c[1]) return false;
+    return dist({ x: px, y: py }, c[0]) <= dist(c[0], c[1]) + 1e-9;
+  }
+
+  /* Welke vorm heeft dit oppervlak? (oudere opslag = vierhoek) */
+  function shapeOf(s) {
+    return (s && s.shape) || 'quad';
+  }
+
+  /* Projectie van punt p op het segment a→b (voor invoegen van
+     veelhoek-punten op een rand). */
+  function projOnSegment(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-12) return { x: a.x, y: a.y, t: 0 };
+    let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return { x: a.x + t * dx, y: a.y + t * dy, t };
+  }
+
+  Pj.Warp = { solve, homography, unitToQuad, applyH, quadContains, mapUV,
+    dist, triMap, polyContains, circleContains, shapeOf, projOnSegment };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -231,7 +231,8 @@ async function testEditWindow() {
     const surfLi = w.document.querySelector(
       '#surfaceList li[data-id="' + surf.id + '"]');
     assert.ok(surfLi, 'lijstitem voor oppervlak niet gevonden');
-    assert.strictEqual(surfLi.querySelector('.badge').textContent, '🖼');
+    assert.strictEqual(surfLi.querySelector('.badge').textContent, '▭🖼',
+      'badge toont vorm-glyf + media-icoon niet');
     /* preview in het eigenschappenpaneel */
     const meta = w.document.getElementById('pMediaMeta');
     assert.ok(w.document.getElementById('pPreview'), 'preview-canvas ontbreekt');
@@ -323,6 +324,64 @@ async function testEditWindow() {
     assert.strictEqual(srf.corners[2].y, srf.corners[3].y, 'onderkant niet uitgelijnd');
     ok('▭ Rechthoek zet de hoeken recht');
 
+    /* ---- vormen: driehoek, veelhoek, cirkel ---- */
+    const SH = w.Pj.store;
+    /* alleen dit oppervlak laten staan zodat hit-tests niet op een
+       overlappend bovenliggend oppervlak (testpatroon) uitkomen */
+    for (const other of SH.state.surfaces.slice()) {
+      if (other.id !== srf.id) SH.removeSurface(other.id);
+    }
+    w.Pj.render.setSelected(srf.id, -1);
+    /* fake media zodat draw.surface() de vorm-takken echt doorloopt */
+    const me = { id: 'mshape', type: 'image', name: 'vormtest.png',
+                 url: 'blob:shape', blob: null, dataURL: null,
+                 muted: true, loop: true,
+                 el: { naturalWidth: 640, naturalHeight: 480 }, w: 640, h: 480, dur: 0 };
+    SH.media.set(me.id, me);
+    srf.media = me.id;
+    const c2d = w.document.getElementById('preview').getContext('2d');
+
+    assert.ok(SH.changeShape(srf, 'tri'), 'wissel naar driehoek faalde');
+    assert.strictEqual(srf.shape, 'tri', 'shape niet tri');
+    assert.strictEqual(srf.corners.length, 3, 'driehoek moet 3 hoeken hebben');
+    const t0 = srf.corners[0], t1 = srf.corners[1], t2 = srf.corners[2];
+    const tcx = (t0.x + t1.x + t2.x) / 3, tcy = (t0.y + t1.y + t2.y) / 3;
+    const hitTri = w.Pj.render.hitSurface({ x: tcx, y: tcy });
+    assert.ok(hitTri && hitTri.id === srf.id, 'driehoek-centroid niet raaibaar');
+    w.Pj.draw.scene(c2d, SH.state, { media: SH.media, exp: 0.7 });
+    ok('vormwissel naar driehoek (3 hoeken, hit + tekenen)');
+
+    assert.ok(SH.changeShape(srf, 'poly'), 'wissel naar veelhoek faalde');
+    assert.strictEqual(srf.corners.length, 5, 'veelhoek moet 5 punten hebben');
+    w.Pj.draw.scene(c2d, SH.state, { media: SH.media, exp: 0.7 });
+    ok('veelhoek: 5 punten en tekent zonder fouten');
+
+    assert.ok(SH.changeShape(srf, 'circle'), 'wissel naar cirkel faalde');
+    assert.strictEqual(srf.corners.length, 2, 'cirkel = middelpunt + rand');
+    const ctr = srf.corners[0];
+    const hitCir = w.Pj.render.hitSurface({ x: ctr.x, y: ctr.y });
+    assert.ok(hitCir && hitCir.id === srf.id, 'cirkelmidden niet raaibaar');
+    w.Pj.draw.scene(c2d, SH.state, { media: SH.media, exp: 0.7 });
+    ok('cirkel: middelpunt raaibaar en tekent zonder fouten');
+
+    /* vorm behouden bij reset + terug naar vierhoek */
+    assert.ok(SH.changeShape(srf, 'quad'), 'wissel terug naar vierhoek faalde');
+    assert.strictEqual(srf.corners.length, 4, 'vierhoek moet 4 hoeken hebben');
+    SH.changeShape(srf, 'tri');
+    SH.resetToRect(srf.id);
+    assert.strictEqual(srf.corners.length, 3, 'resetToRect moet de vorm behouden');
+    assert.strictEqual(srf.corners[0].y, srf.corners[1].y, 'tri-reset: bovenkant recht');
+    SH.changeShape(srf, 'quad');
+    srf.media = null;
+    SH.media.delete(me.id);
+    ok('vormwissel round-trip + resetToRect respecteert de vorm');
+
+    /* vormtype-select bestaat en volgt de vorm */
+    const pShape = w.document.getElementById('pShape');
+    assert.ok(pShape, 'pShape-select ontbreekt');
+    assert.strictEqual(pShape.value, 'quad', 'pShape volgt de vorm niet');
+    ok('vormtype-select aanwezig en gesynct');
+
     const css = fs.readFileSync(
       path.join(ROOT, 'projection', 'css', 'app.css'), 'utf8');
 
@@ -367,7 +426,8 @@ async function testEditWindow() {
     ['btnOutput', 'btnScreen', 'screenMenu', 'btnUndo', 'btnFit',
      'btnPattern', 'zoomLabel', 'pRect', 'pPreview', 'pMediaMeta',
      'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
-     'pComposite', 'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
+     'pComposite', 'pShape', 'pCorners', 'cornerHint',
+     'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
      'pDel', 'pVisible', 'pPlay', 'pLoop', 'pSound'].forEach(id => {
       assert.ok(w.document.getElementById(id), 'ontbrekend element #' + id);
     });

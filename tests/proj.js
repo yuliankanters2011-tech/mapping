@@ -125,5 +125,71 @@ console.log('projectie/warp-tests:');
 /* --- dist --- */
 ok('dist 3-4-5', near(W.dist({ x: 0, y: 0 }, { x: 3, y: 4 }), 5));
 
+/* --- vormen: driehoek (triMap) --- */
+{
+  const tri = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }];
+  ok('triMap (0,0) = A', ptNear(W.triMap(tri, 0, 0), 0, 0));
+  ok('triMap (1,0) = B', ptNear(W.triMap(tri, 1, 0), 10, 0));
+  ok('triMap (0,1) = C', ptNear(W.triMap(tri, 0, 1), 0, 10));
+  /* De rand van het vierkant wordt exact de rand van de driehoek; de
+     winding-test behandelt randpunten als "buiten", dus toetsen we elk
+     punt een fractie richting het middelpunt (strict binnen). */
+  const cen = { x: 10 / 3, y: 10 / 3 };
+  const inward = p => ({ x: cen.x + (p.x - cen.x) * 0.999,
+                         y: cen.y + (p.y - cen.y) * 0.999 });
+  let allIn = true, finite = true;
+  for (let i = 0; i <= 8; i++) {
+    for (let j = 0; j <= 8; j++) {
+      const p = W.triMap(tri, i / 8, j / 8);
+      if (!isFinite(p.x) || !isFinite(p.y)) { finite = false; continue; }
+      const q = inward(p);
+      if (!W.polyContains(tri, q.x, q.y)) allIn = false;
+    }
+  }
+  ok('triMap-veld blijft binnen de driehoek (heel beeld zichtbaar)',
+     allIn && finite);
+  const fold = W.triMap(tri, 1, 1);
+  ok('triMap-vouwpunt (1,1) valt samen met hoek B', ptNear(fold, 10, 0));
+  const skew = [{ x: 0, y: 0 }, { x: 20, y: 4 }, { x: 6, y: 14 }];
+  ok('triMap werkt ook op scheve driehoek',
+     W.polyContains(skew, W.triMap(skew, 0.4, 0.4).x,
+                         W.triMap(skew, 0.4, 0.4).y));
+}
+
+/* --- vormen: polygoon --- */
+{
+  const sq = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+  ok('polyContains: vierkant midden binnen', W.polyContains(sq, 5, 5));
+  ok('polyContains: vierkant buiten', !W.polyContains(sq, 15, 5));
+  const pent = [{ x: 5, y: 0 }, { x: 10, y: 4 }, { x: 8, y: 10 },
+                { x: 2, y: 10 }, { x: 0, y: 4 }];
+  ok('polyContains: vijfhoek midden binnen', W.polyContains(pent, 5, 5));
+  ok('polyContains: vijfhoek boven buiten', !W.polyContains(pent, 5, -1));
+  ok('polyContains: te weinig punten = nooit binnen',
+     !W.polyContains([{ x: 0, y: 0 }, { x: 1, y: 1 }], 0, 0));
+}
+
+/* --- vormen: cirkel --- */
+{
+  const cc = [{ x: 0, y: 0 }, { x: 5, y: 0 }];
+  ok('circleContains: punt op straal binnen', W.circleContains(cc, 3, 4));
+  ok('circleContains: buiten', !W.circleContains(cc, 6, 0));
+  ok('circleContains: lege corners veilig', !W.circleContains([], 0, 0));
+}
+
+/* --- shapeOf --- */
+ok('shapeOf: oud oppervlak valt terug op vierhoek', W.shapeOf({}) === 'quad');
+ok('shapeOf: expliciete vorm', W.shapeOf({ shape: 'circle' }) === 'circle');
+
+/* --- projOnSegment (veelhoek-punt op een rand) --- */
+{
+  const pr = W.projOnSegment({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 });
+  ok('projOnSegment snijdt de rand in het midden', ptNear(pr, 5, 0) && near(pr.t, 0.5));
+  const pr2 = W.projOnSegment({ x: -4, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 });
+  ok('projOnSegment clamt naar het beginpunt', ptNear(pr2, 0, 0));
+  const pr3 = W.projOnSegment({ x: 5, y: 0 }, { x: 2, y: 2 }, { x: 2, y: 2 });
+  ok('projOnSegment: samenvallende punten veilig', ptNear(pr3, 2, 2));
+}
+
 console.log((total - failed) + '/' + total + ' geslaagd');
 process.exit(failed ? 1 : 0);
