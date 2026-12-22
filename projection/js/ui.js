@@ -101,8 +101,10 @@
     const e = s.media ? Pj.store.media.get(s.media) : null;
     $('#pMediaNone').hidden = !!e;
     $('#pMediaBox').hidden = !e;
+    if (!e) updatePreview();
     if (e) {
       $('#pMediaName').textContent = (e.type === 'video' ? '🎬 ' : '🖼 ') + e.name;
+      updatePreview();
       $('#pLoop').checked = e.loop !== false;
       $('#pSound').checked = e.muted === false;
       const video = e.type === 'video';
@@ -120,6 +122,55 @@
     $('#pMeshVal').textContent = s.mesh || 8;
     $('#stBlack').hidden = !st.blackout;
     $('#stRes').textContent = st.output.width + ' × ' + st.output.height;
+  }
+
+  /* ================= mediapreview ================= */
+
+  function fmtDur(sec) {
+    sec = Math.round(sec);
+    const m = Math.floor(sec / 60), r = sec % 60;
+    return m + ':' + String(r).padStart(2, '0');
+  }
+
+  /* Teken de media van het geselecteerde oppervlak in het kleine
+     preview-canvas (afbeelding of actuele videoframe) + metagegevens. */
+  function updatePreview() {
+    const cv = $('#pPreview');
+    if (!cv) return;
+    const c2 = cv.getContext('2d');
+    if (!c2) return;
+    const W = cv.width, H = cv.height;
+    c2.fillStyle = '#0a0d12';
+    c2.fillRect(0, 0, W, H);
+
+    const meta = $('#pMediaMeta');
+    const s = selectedSurface();
+    const e = s && s.media ? Pj.store.media.get(s.media) : null;
+    if (!e || !e.el) {
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const el = e.el;
+    const iw = el.videoWidth || el.naturalWidth || 0;
+    const ih = el.videoHeight || el.naturalHeight || 0;
+    if (!iw || !ih) return;
+
+    /* cover-fit in het preview-kader */
+    const sc = Math.min(W / iw, H / ih);
+    const dw = iw * sc, dh = ih * sc;
+    try {
+      c2.drawImage(el, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } catch (err) { /* frame nog niet klaar */ }
+
+    if (meta) {
+      let t = (e.type === 'video' ? '🎬 video' : '🖼 afbeelding') +
+              ' · ' + iw + ' × ' + ih;
+      if (e.type === 'video') {
+        if (e.dur) t += ' · ' + fmtDur(e.dur);
+        t += el.paused ? ' · ⏸ pauze' : ' · ▶ speelt';
+      }
+      meta.textContent = t;
+    }
   }
 
   /* ================= selectie ================= */
@@ -651,6 +702,12 @@
 
     /* video-drift-correctie */
     setInterval(() => Pj.media.syncTick(), 2000);
+    /* preview verversen zolang de geselecteerde video speelt */
+    setInterval(() => {
+      const s = selectedSurface();
+      const e = s && s.media ? Pj.store.media.get(s.media) : null;
+      if (e && e.type === 'video' && e.el && !e.el.paused) updatePreview();
+    }, 250);
     /* hartslag: houdt de verbindingsstatus van het output-venster actief
        (alleen als dat venster open is – geen vuilnis anders) */
     setInterval(() => {

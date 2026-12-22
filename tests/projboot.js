@@ -224,6 +224,7 @@ async function testEditWindow() {
       muted: true, loop: true,
       el: { naturalWidth: 800, naturalHeight: 600 }, w: 800, h: 600, dur: 0
     };
+    w.Pj.render.setSelected(surf.id, -1);
     w.Pj.store.media.set(fake.id, fake);
     surf.media = fake.id;
     w.Pj.store.commitMedia();
@@ -231,10 +232,20 @@ async function testEditWindow() {
       '#surfaceList li[data-id="' + surf.id + '"]');
     assert.ok(surfLi, 'lijstitem voor oppervlak niet gevonden');
     assert.strictEqual(surfLi.querySelector('.badge').textContent, '🖼');
+    /* preview in het eigenschappenpaneel */
+    const meta = w.document.getElementById('pMediaMeta');
+    assert.ok(w.document.getElementById('pPreview'), 'preview-canvas ontbreekt');
+    assert.ok(meta.textContent.includes('800'),
+      'preview-meta toont afmetingen niet: ' + meta.textContent);
+    assert.ok(meta.textContent.includes('afbeelding'),
+      'preview-meta toont type niet: ' + meta.textContent);
+    ok('mediapreview toont thumbnail-metagegevens (' + meta.textContent + ')');
+
     w.Pj.media.detach(surf);
     assert.strictEqual(surf.media, null, 'media niet losgekoppeld');
     assert.ok(!w.Pj.store.media.has('mtest1'), 'media-entry niet verwijderd');
-    ok('media koppelen (badge) en loskoppelen werken');
+    assert.strictEqual(meta.textContent, '', 'preview-meta niet gewist');
+    ok('media koppelen (badge) + preview wissen bij loskoppelen werken');
 
     /* autosave naar localStorage */
     w.Pj.store.persistNow();
@@ -312,9 +323,20 @@ async function testEditWindow() {
     assert.strictEqual(srf.corners[2].y, srf.corners[3].y, 'onderkant niet uitgelijnd');
     ok('▭ Rechthoek zet de hoeken recht');
 
-    /* [hidden] moet display kunnen overrulen (dropHint-bug) */
     const css = fs.readFileSync(
       path.join(ROOT, 'projection', 'css', 'app.css'), 'utf8');
+
+    /* layout: vensterbrekte is leidend zodat het eigenschappenpaneel
+       binnen blijft (bug: toolbar-rek duwde de rechterkant eraf) */
+    assert.ok(/grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css),
+      'body.edit mist minmax(0,1fr)-kolom');
+    assert.ok(/grid-template-rows:\s*auto\s+1fr\s+28px/.test(css),
+      'topbar-rij moet auto zijn (mag wrappen)');
+    assert.ok(/\.toolbar\s*\{[^}]*flex-wrap:\s*wrap/s.test(css),
+      'toolbar moet mogen wrappen');
+    ok('layout: vensterbrekte leidend, toolbar wrapt (paneel blijft binnen)');
+
+    /* [hidden] moet display kunnen overrulen (dropHint-bug) */
     assert.ok(/\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(css),
       'globale [hidden]-regel ontbreekt in app.css');
     const dh = w.document.getElementById('dropHint');
@@ -343,7 +365,7 @@ async function testEditWindow() {
 
     /* velden bestaan allemaal */
     ['btnOutput', 'btnScreen', 'screenMenu', 'btnUndo', 'btnFit',
-     'btnPattern', 'zoomLabel', 'pRect',
+     'btnPattern', 'zoomLabel', 'pRect', 'pPreview', 'pMediaMeta',
      'btnSave', 'btnOpen', 'selBg', 'pMesh', 'pOpacity',
      'pComposite', 'pRot', 'pFlipH', 'pFlipV', 'pUp', 'pDown', 'pDup',
      'pDel', 'pVisible', 'pPlay', 'pLoop', 'pSound'].forEach(id => {

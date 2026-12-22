@@ -1,6 +1,6 @@
 {
   "name": "mapping-portable",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Portable kaartsoftware die volledig vanaf een USB-stick draait (geen installatie nodig).",
   "private": true,
   "main": "electron/main.js",
