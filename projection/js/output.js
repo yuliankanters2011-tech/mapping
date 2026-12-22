@@ -37,20 +37,14 @@
       if (!e || e.el) continue;
       const born = e.born || 0;
       if (!born || now - born < 3500) continue;        // nog aan het laden
-      const h = Pj.Warp.unitToQuad(s.corners);
-      if (!h) continue;
-      const p = Pj.Warp.applyH(h, 0.5, 0.5);
-      const p0 = Pj.Warp.applyH(h, 0, 0);
-      const p1 = Pj.Warp.applyH(h, 1, 0);
-      const breedte = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const info = Pj.draw.outlinePath(ctx2, s, null, 0);
+      if (!info) continue;
+      const p = { x: info.cx, y: info.cy };
+      const breedte = Math.max(40, info.w);
       ctx2.save();
       ctx2.strokeStyle = '#ff5c68';
       ctx2.lineWidth = 3;
       ctx2.setLineDash([12, 8]);
-      ctx2.beginPath();
-      ctx2.moveTo(s.corners[0].x, s.corners[0].y);
-      for (let i = 1; i < 4; i++) ctx2.lineTo(s.corners[i].x, s.corners[i].y);
-      ctx2.closePath();
       ctx2.stroke();
       ctx2.setLineDash([]);
       const fs = Math.max(14, Math.min(30, breedte / 16));

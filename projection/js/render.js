@@ -93,7 +93,7 @@
     for (let i = st.surfaces.length - 1; i >= 0; i--) {
       const s = st.surfaces[i];
       if (!s.visible) continue;
-      for (let c = 0; c < 4; c++) {
+      for (let c = 0; c < s.corners.length; c++) {
         if (Pj.Warp.dist(s.corners[c], pt) <= tol) return { id: s.id, corner: c };
       }
     }
@@ -105,7 +105,13 @@
     for (let i = st.surfaces.length - 1; i >= 0; i--) {
       const s = st.surfaces[i];
       if (!s.visible) continue;
-      if (Pj.Warp.quadContains(s.corners, pt.x, pt.y)) return s;
+      const shp = Pj.Warp.shapeOf(s);
+      let inIt = false;
+      if (shp === 'circle') inIt = Pj.Warp.circleContains(s.corners, pt.x, pt.y);
+      else if (shp === 'tri') inIt = Pj.Warp.polyContains(s.corners.slice(0, 3), pt.x, pt.y);
+      else if (shp === 'poly') inIt = Pj.Warp.polyContains(s.corners, pt.x, pt.y);
+      else inIt = Pj.Warp.quadContains(s.corners, pt.x, pt.y);
+      if (inIt) return s;
     }
     return null;
   }
@@ -198,19 +204,16 @@
       ctx.strokeStyle = isSel ? '#4da3ff'
         : srf.media ? (isHov ? 'rgba(255,255,255,.65)' : 'rgba(255,255,255,.3)')
         : 'rgba(232,180,76,.7)';
-      ctx.beginPath();
-      ctx.moveTo(quad[0].x, quad[0].y);
-      for (let i = 1; i < 4; i++) ctx.lineTo(quad[i].x, quad[i].y);
-      ctx.closePath();
-      ctx.stroke();
+      const shapeInfo = Pj.draw.outlinePath(ctx, srf, null, 0);
+      if (shapeInfo) ctx.stroke();
       ctx.setLineDash([]);
 
       /* label */
       const fs = 12 * k;
       ctx.font = '600 ' + fs + 'px system-ui, sans-serif';
       ctx.textBaseline = 'middle';
-      const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;
-      const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
+      const cx = shapeInfo ? shapeInfo.cx : 0;
+      const cy = shapeInfo ? shapeInfo.cy : 0;
       const label = srf.name + (srf.visible ? '' : ' (verborgen)');
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = 'rgba(10,13,17,.78)';
@@ -228,7 +231,7 @@
       /* hoekhendels bij selectie */
       if (isSel) {
         const r = 6.5 * k;
-        for (let c = 0; c < 4; c++) {
+        for (let c = 0; c < srf.corners.length; c++) {
           const p = quad[c];
           ctx.beginPath();
           ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -411,7 +414,10 @@
   function getSel() { return { id: sel.id, corner: sel.corner }; }
 
   function setActiveCorner(c) {
-    if (sel.id && c >= 0 && c < 4) { sel.corner = c; dirty = true; fireSelect(); }
+    const s = sel.id ? Pj.store.getSurface(sel.id) : null;
+    if (s && c >= 0 && c < s.corners.length) {
+      sel.corner = c; dirty = true; fireSelect();
+    }
   }
 
   function nudge(dx, dy) {
@@ -434,7 +440,8 @@
 
   Pj.render = {
     init, markDirty, setSelected, getSel, setActiveCorner,
-    nudge, setOnSelect, getStatusPos,
+    nudge, setOnSelect, getStatusPos, hitSurface,
+    toOutput: (x, y) => toOutput(x, y),
     getFit: () => fit,
     getView: () => ({ zoom: view.zoom, px: view.px, py: view.py }),
     fitView,

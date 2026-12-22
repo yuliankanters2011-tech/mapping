@@ -42,6 +42,101 @@
 
   /* één oppervlak met mesh-warp tekenen.
      opts: { exp = clip-expansie in output-eenheden (tegen kiertjes) } */
+  /* Pad van de vorm in de huidige ctx-coördinaten. `toScreen` zet hoeken
+     om (identity in de bewerk/output-context); `pad` stulpt elke rand
+     naar buiten. Geeft {cx, cy, w, h} van het tekstgebied terug. */
+  function outlinePath(ctx, s, toScreen, pad) {
+    const c = (s && s.corners) || [];
+    const shape = Pj.Warp.shapeOf(s);
+    const P = toScreen || ((p) => p);
+    if (shape === 'circle' && c[0] && c[1]) {
+      const ctr = P(c[0]), rim = P(c[1]);
+      const r = Pj.Warp.dist(ctr, rim) + (pad || 0);
+      ctx.beginPath();
+      ctx.arc(ctr.x, ctr.y, Math.max(1, r), 0, Math.PI * 2);
+      return { cx: ctr.x, cy: ctr.y, w: 2 * r, h: 2 * r };
+    }
+    const n = shape === 'tri' ? 3 : c.length;
+    const pts = [];
+    for (let i = 0; i < Math.min(n, c.length); i++) pts.push(P(c[i]));
+    if (pts.length < 3) return null;
+    let sx = 0, sy = 0;
+    for (const q of pts) { sx += q.x; sy += q.y; }
+    sx /= pts.length; sy /= pts.length;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      let q = pts[i];
+      if (pad) {
+        const dx = q.x - sx, dy = q.y - sy;
+        const L = Math.hypot(dx, dy) || 1;
+        q = { x: q.x + dx / L * pad, y: q.y + dy / L * pad };
+      }
+      if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+      if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+      if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
+    }
+    ctx.closePath();
+    return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2,
+             w: maxX - minX, h: maxY - minY };
+  }
+
+  /* Affiene matrix: textuur-vierkant [0,1]² → kader van de vorm.
+     Veelhoek: kader langs de eerste rand (content volgt de vorm);
+     cirkel: assenlijnsgewijs rond het middelpunt. */
+  function frameMatrix(shape, c) {
+    if (shape === 'circle') {
+      const ctr = c[0];
+      const r = Pj.Warp.dist(c[0], c[1]);
+      if (!(r > 1e-9)) return null;
+      return { a: 2 * r, b: 0, c: 0, d: 2 * r, e: ctr.x - r, f: ctr.y - r };
+    }
+    const a = c[0], b = c[1];
+    let ex = b.x - a.x, ey = b.y - a.y;
+    const L = Math.hypot(ex, ey);
+    if (L < 1e-6) return null;
+    ex /= L; ey /= L;
+    const nx = -ey, ny = ex;
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const p of c) {
+      const u = (p.x - a.x) * ex + (p.y - a.y) * ey;
+      const v = (p.x - a.x) * nx + (p.y - a.y) * ny;
+      if (u < minU) minU = u; if (u > maxU) maxU = u;
+      if (v < minV) minV = v; if (v > maxV) maxV = v;
+    }
+    const su = maxU - minU, sv = maxV - minV;
+    if (!(su > 1e-9) || !(sv > 1e-9)) return null;
+    return {
+      a: ex * su, b: ey * su, c: nx * sv, d: ny * sv,
+      e: a.x + ex * minU + nx * minV,
+      f: a.y + ey * minU + ny * minV
+    };
+  }
+
+  /* mapUV (rot/spiegel) als affiene matrix over het textuurvierkant. */
+  function uvAffine(tex) {
+    const o = Pj.Warp.mapUV(tex, 0, 0);
+    const ux = Pj.Warp.mapUV(tex, 1, 0);
+    const uy = Pj.Warp.mapUV(tex, 0, 1);
+    return {
+      a: ux.u - o.u, b: ux.v - o.v,
+      c: uy.u - o.u, d: uy.v - o.v,
+      e: o.u, f: o.v
+    };
+  }
+
+  /* F ∘ M (M eerst), als canvas-transformatie {a..f}. */
+  function mulAff(F, M) {
+    return {
+      a: F.a * M.a + F.c * M.b,
+      b: F.b * M.a + F.d * M.b,
+      c: F.a * M.c + F.c * M.d,
+      d: F.b * M.c + F.d * M.d,
+      e: F.a * M.e + F.c * M.f + F.e,
+      f: F.b * M.e + F.d * M.f + F.f
+    };
+  }
+
   function surface(ctx, s, mediaMap, opts) {
     if (!s.visible) return;
     const e = mediaMap.get(s.media);
@@ -51,8 +146,11 @@
     const th = el.videoHeight || el.naturalHeight || 0;
     if (!tw || !th) return;
 
-    const h = Pj.Warp.unitToQuad(s.corners);
-    if (!h) return;
+    const shape = Pj.Warp.shapeOf(s);
+    const corners = s.corners || [];
+    const need = shape === 'circle' ? 2 : shape === 'quad' ? 4 : 3;
+    if (corners.length < need) return;
+    if (shape === 'circle' && (!corners[0] || !corners[1])) return;
 
     const n = Math.max(2, Math.min(32, s.mesh || 8));
     const tex = s.tex || (s.tex = { rot: 0, flipX: false, flipY: false });
@@ -63,15 +161,48 @@
     ctx.globalAlpha = (s.opacity == null ? 1 : s.opacity);
     ctx.globalCompositeOperation = s.composite || 'source-over';
 
+    /* veelhoek & cirkel: één affiene afbeelding, geclipt op de vorm
+       (geen celronden → geen naden mogelijk) */
+    if (shape === 'poly' || shape === 'circle') {
+      const F = frameMatrix(shape, corners);
+      if (F) {
+        const T = mulAff(F, uvAffine(tex));
+        outlinePath(ctx, s, null, 0);
+        ctx.clip();
+        ctx.transform(T.a, T.b, T.c, T.d, T.e, T.f);
+        ctx.drawImage(el, 0, 0, tw, th, 0, 0, 1, 1);
+      }
+      ctx.restore();
+      return;
+    }
+
+    /* vierhoek: perspectief-homografie; driehoek: rationale
+       vierkant→driehoek-afbeelding (vult de driehoek volledig) */
+    let mapFn;
+    if (shape === 'tri') {
+      if (!(Pj.Warp.dist(corners[0], corners[1]) > 1e-6) ||
+          !(Pj.Warp.dist(corners[0], corners[2]) > 1e-6)) {
+        ctx.restore();
+        return;
+      }
+      mapFn = (u, v) => Pj.Warp.triMap(corners, u, v);
+    } else {
+      const h = Pj.Warp.unitToQuad(corners);
+      if (!h || !h.every(isFinite)) { ctx.restore(); return; }  // degenereerd
+      mapFn = (u, v) => Pj.Warp.applyH(h, u, v);
+    }
+
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const u0 = i / n, u1 = (i + 1) / n;
         const v0 = j / n, v1 = (j + 1) / n;
 
-        const p00 = Pj.Warp.applyH(h, u0, v0);
-        const p10 = Pj.Warp.applyH(h, u1, v0);
-        const p11 = Pj.Warp.applyH(h, u1, v1);
-        const p01 = Pj.Warp.applyH(h, u0, v1);
+        const p00 = mapFn(u0, v0);
+        const p10 = mapFn(u1, v0);
+        const p11 = mapFn(u1, v1);
+        const p01 = mapFn(u0, v1);
+        if (!isFinite(p00.x) || !isFinite(p10.x) ||
+            !isFinite(p11.x) || !isFinite(p01.x)) continue;
 
         /* textuurrect (as-uitgelijnd na rot/spiegel) */
         const t00 = Pj.Warp.mapUV(tex, u0, v0);
@@ -138,5 +269,5 @@
     for (const s of state.surfaces) surface(ctx, s, opts.media, opts);
   }
 
-  Pj.draw = { background, surface, scene };
+  Pj.draw = { background, surface, scene, outlinePath };
 })(typeof window !== 'undefined' ? window : globalThis);

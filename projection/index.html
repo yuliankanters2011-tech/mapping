@@ -79,12 +79,8 @@
       <div class="prow"><label for="pName">Naam</label><input id="pName" type="text" autocomplete="off"></div>
 
       <div class="grp">Hoeken (output-pixels)</div>
-      <div class="corners" id="pCorners">
-        <div class="c"><span>linksboven</span><input id="pC0x" type="number" step="1"><input id="pC0y" type="number" step="1"></div>
-        <div class="c"><span>rechtsboven</span><input id="pC1x" type="number" step="1"><input id="pC1y" type="number" step="1"></div>
-        <div class="c"><span>rechtsonder</span><input id="pC2x" type="number" step="1"><input id="pC2y" type="number" step="1"></div>
-        <div class="c"><span>linksonder</span><input id="pC3x" type="number" step="1"><input id="pC3y" type="number" step="1"></div>
-      </div>
+      <div class="corners" id="pCorners"><!-- rijen worden opgebouwd op basis van de vorm --></div>
+      <div class="hint" id="cornerHint">Sleep een hoek in het venster, of typ hier. Dubbelklik op een veelhoekrand = punt toevoegen; Backspace = actieve punt verwijderen.</div>
 
       <div class="grp">Media</div>
       <div id="pMediaNone" class="hint">Geen media – kies hierboven een afbeelding of video.</div>
@@ -115,6 +111,14 @@
       </label>
 
       <div class="grp">Vorm</div>
+      <label class="fld">Vormtype
+        <select id="pShape">
+          <option value="quad">Vierhoek (4 hoeken)</option>
+          <option value="tri">Driehoek (3 hoeken)</option>
+          <option value="poly">Veelhoek (4–8 punten)</option>
+          <option value="circle">Cirkel</option>
+        </select>
+      </label>
       <div class="row"><label for="pMesh">Mesh-fijnheid</label><input id="pMesh" type="range" min="2" max="24" step="1"><span id="pMeshVal" class="val"></span></div>
       <div class="btnrow">
         <button id="pRot" title="Inhoud 90° draaien">↻ 90°</button>
